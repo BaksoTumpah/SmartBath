@@ -1,0 +1,34 @@
+import json, shutil, pathlib
+from PIL import Image
+root = pathlib.Path('build_app/android/app/src/main')
+g = json.load(open('app/google-services.json'))
+c = g['client'][0]
+vals = {'google_app_id': c['client_info']['mobilesdk_app_id'], 'google_api_key': c['api_key'][0]['current_key'],
+        'gcm_defaultSenderId': g['project_info']['project_number'], 'project_id': g['project_info']['project_id']}
+(root/'res/values/firebase.xml').write_text('<resources>' + ''.join(f'<string name="{k}" translatable="false">{v}</string>' for k, v in vals.items()) + '</resources>')
+(root/'res/raw').mkdir(exist_ok=True); shutil.copy('app/alarm.wav', root/'res/raw/alarm.wav')
+for d, px in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
+    Image.open('app/icon.png').convert('RGBA').resize((px, px)).save(root/f'res/mipmap-{d}/ic_launcher.png')
+m = root/'AndroidManifest.xml'
+t = m.read_text().replace('android:label="smartbak"', 'android:label="SmartBath"').replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<application android:usesCleartextTraffic="true"', 1)
+t = t.replace('</application>', '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="bak_alarm"/>\n</application>')
+m.write_text(t)
+next(root.rglob('MainActivity.kt')).write_text('''package id.smartbak.smartbak
+import android.app.*
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.*
+import io.flutter.embedding.android.FlutterActivity
+
+class MainActivity : FlutterActivity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel("bak_alarm", "Alarm bak", NotificationManager.IMPORTANCE_HIGH)
+            ch.setSound(Uri.parse("android.resource://$packageName/raw/alarm"),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+    }
+}
+''')

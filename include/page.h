@@ -1,0 +1,84 @@
+#pragma once
+#include <Arduino.h>
+const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartBath</title>
+<meta name="claude:search" content="Dasbor pemantau tinggi air bak mandi dengan animasi bak, keran, gelombang, dan bebek karet. Ada tombol jeda alarm serta mode simulasi jika perangkat tidak tersambung.">
+<style>
+:root{--bg:#d6d2a4;--ink:#3b1f36;--panel:#e8e5c4;--water:#3e7c86;--hot:#b3245c;--wall:#97938a;--in:#bdb9ae}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#2b1a29;--ink:#e6e2b8;--panel:#3a2537;--wall:#77736c;--in:#54514c}}
+body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);font:16px "Trebuchet MS",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:520px;margin:auto;padding:18px}h1{font:700 1.5rem Georgia,serif;margin:0}
+.row{display:flex;justify-content:space-between;align-items:end;gap:10px}
+svg{width:100%;display:block;margin:8px 0}#pct{font:700 4.2rem/1 Georgia,serif}
+.box{border-top:3px solid var(--ink);padding:12px 0;margin-top:8px}
+button{font:inherit;font-weight:700;width:100%;padding:15px;margin-top:12px;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--bg)}
+button.alt{background:var(--panel);color:var(--ink)}
+input{width:100%;box-sizing:border-box;padding:9px;margin:4px 0 10px;font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--ink);border-radius:2px}
+.full{--water:#8a3f78}.full #state,.full #pct{color:var(--hot)}
+.w{animation:w 4s linear infinite}.w2{animation:w 6s linear infinite reverse;opacity:.45}@keyframes w{to{transform:translateX(-80px)}}
+#stream{stroke-dasharray:14 4;animation:s .35s linear infinite}@keyframes s{to{stroke-dashoffset:-18}}
+.g{animation:g 3s ease-in-out infinite alternate}@keyframes g{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+button:disabled{opacity:.5}
+#gear{width:48px;height:48px;padding:9px;margin:0;flex:none}#gear svg{margin:0}
+fieldset{border:2px solid var(--ink);border-radius:4px;margin:0 0 14px;padding:10px 12px}legend{font:700 1.05rem Georgia,serif;padding:0 6px}select{width:100%;padding:9px;font:inherit}
+.sw{display:flex;border:2px solid var(--ink);border-radius:4px;margin:10px 0}.sw>*{flex:1;text-align:center;padding:10px;color:var(--ink);text-decoration:none;font-weight:700}.sw>.on{background:var(--ink);color:var(--bg)}
+.dl{display:block;text-align:center;padding:12px;margin:10px 0;border:2px dashed var(--ink);color:var(--ink);font-weight:700;text-decoration:none}
+</style></head><body><main>
+<div class="row"><div><h1>SmartBath</h1><small id="conn">Menyambung…</small></div><button id="gear" aria-label="Pengaturan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="3.3 2.98"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="3"/></svg></button></div><div id="home"><a class="dl" id="dl" href="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk">Unduh aplikasi SmartBath<br><small>butuh internet; tanpa internet, buka halaman ini lewat Chrome</small></a><nav class="sw"><span class="on">Lokal</span><a href="#" id="on">Online</a></nav>
+<svg viewBox="0 0 400 290" role="img" aria-label="Bak mandi semen dan tinggi airnya">
+<defs><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence baseFrequency=".8" numOctaves="2"/><feColorMatrix values="0 0 0 0 .2 0 0 0 0 .18 0 0 0 0 .16 0 0 0 .5 0"/><feComposite in2="SourceGraphic" operator="in"/></filter><clipPath id="c"><path d="M70 82H330V250H70Z"/></clipPath></defs>
+<path d="M44 82L70 56H382L356 82Z" fill="var(--wall)"/><path d="M356 82L382 56V244L356 270Z" fill="#6f6b64"/>
+<path d="M70 82L88 64H356L330 82Z" fill="var(--in)"/>
+<path d="M44 82H356V270H44Z" fill="var(--wall)"/><path d="M44 82H356V270H44Z" filter="url(#n)"/>
+<path d="M70 82H330V250H70Z" fill="var(--in)"/>
+<g clip-path="url(#c)"><g id="water"><path class="w2" id="w2" fill="var(--water)"/><path class="w" id="w1" fill="var(--water)" opacity=".88"/>
+<g transform="translate(250 0)"><g class="g"><path d="M-22-12H20L14 14H-16Z" fill="#b3245c"/><path d="M20-10l34-14" stroke="#b3245c" stroke-width="8" stroke-linecap="round"/><ellipse cx="-1" cy="-12" rx="21" ry="5" fill="#7d1840"/></g></g></g></g>
+<path d="M70 120H330" stroke="var(--hot)" stroke-width="2" stroke-dasharray="9 5"/><text x="76" y="115" font-size="12" fill="var(--ink)">batas penuh</text>
+<path d="M330 120h-12M330 152h-7M330 185h-12M330 217h-7" stroke="var(--ink)" stroke-width="2"/>
+<path id="stream" d="M112 58V250" stroke="var(--water)" stroke-width="9" opacity="0"/>
+<path d="M20 34H112V56" fill="none" stroke="#b08a2e" stroke-width="12"/><path d="M66 34V18M52 18H80" stroke="#b08a2e" stroke-width="7" stroke-linecap="round"/>
+<rect x="190" y="8" width="54" height="20" rx="3" fill="var(--ink)"/><circle cx="204" cy="30" r="7" fill="#777"/><circle cx="230" cy="30" r="7" fill="#777"/>
+</svg>
+<div class="box"><div class="row"><div id="pct">0%</div><div style="text-align:right"><b id="state">Normal</b><div id="h">0 cm</div><small id="d"></small></div></div>
+<button id="mute">Jeda alarm</button></div>
+</div><section id="set" hidden><h2>Pengaturan</h2><form id="f" class="box"><fieldset><legend>Ukuran bak (cm dari sensor)</legend><label>Dasar bak (kosong)<input name="empty" type="number" value="63" ></label><label>Batas penuh<input name="full" type="number" value="20" ></label><label>Alarm siaga lagi<input name="reset" type="number" value="25" ></label></fieldset><fieldset><legend>Alarm</legend><label>Bunyi lagi jika air naik (cm)<input name="rise" type="number" value="2" ></label></fieldset><fieldset><legend>Tidur</legend><label><input type="checkbox" name="sch" style="width:auto"> Pakai jadwal</label><label>Mulai tidur<input name="s1" type="time" value="22:00"></label><label>Bangun<input name="s2" type="time" value="05:00"></label><label>Zona waktu<select name="tz"><option value="7">WIB</option><option value="8">WITA</option><option value="9">WIT</option></select></label><label>Tahan tombol untuk tidur (detik)<input name="hold" type="number" value="5" min="2" max="9"></label><label>Lama tidur manual (menit)<input name="man" type="number" value="60" min="1"></label><label>Cek air tiap (menit)<input name="chk" type="number" value="3" min="1" max="10"></label><label>Dianggap berubah jika beda (cm)<input name="dlt" type="number" value="2" min="1" max="10"></label></fieldset><fieldset><legend>Notifikasi aplikasi</legend><label>URL Worker<input name="url" type="url" placeholder="https://….workers.dev"></label><label>Kunci alat<input name="key" type="password" placeholder="kosongkan jika tidak diubah"></label><label>Alamat unduh APK<input name="apk" type="url" value="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk"></label><label>Hampir penuh pada jarak (cm)<input name="near" type="number" value="25"></label></fieldset><fieldset><legend>WhatsApp (opsional)</legend><label>Token Fonnte<input name="token" type="password" placeholder="kosongkan jika tidak diubah"></label><label>ID grup<input name="group" placeholder="…@g.us"></label><button type="button" class="alt" id="find">Cari ID grup</button><div id="groups"></div></fieldset><fieldset><legend>Simpan</legend><label>PIN sekarang<input name="pin" type="password" inputmode="numeric"></label><label>PIN baru (4-8 angka, opsional)<input name="newpin" type="password" inputmode="numeric" pattern="[0-9]{4,8}"></label><button>Simpan pengaturan</button><p id="msg"></p></fieldset></form>
+<form id="ota" class="box"><h2>Update firmware</h2><label>File firmware.bin<input id="bin" type="file" accept=".bin" required></label><label>PIN<input id="opin" type="password" required></label><button>Upload dan pasang</button><progress id="bar" max="100" value="0" style="width:100%"></progress><p id="omsg">Jangan matikan alat selama proses.</p></form>
+<button class="alt" onclick="location.hash=''">Kembali</button></section>
+</main><script>
+const $=i=>document.getElementById(i);
+let wave=a=>{let p='M0 0';for(let x=0;x<560;x+=80)p+=`q20 ${-a} 40 0t40 0`;return p+'V220H0Z'};
+$('w1').setAttribute('d',wave(7));$('w2').setAttribute('d',wave(-10));
+let s={d:58,p:12,h:5,full:0,on:1,err:0},demo=0,ref=0,fail=0,y=250,last=0,dir=1,filled=0;
+async function poll(){
+ if(!demo)try{const r=await fetch('/api/status',{signal:AbortSignal.timeout(1500)});if(!r.ok)throw 0;s=await r.json();fail=0;filled||fill();$('conn').textContent='Lokal, tersambung'}
+ catch(e){if(++fail>2){if(!filled)demo=1;$('conn').textContent=demo?'Simulasi':'Perangkat terputus'}}
+ if(demo){s.d+=dir*-.9;if(s.d<=16)dir=-1;if(s.d>=58)dir=1;s.h=63-s.d;s.p=Math.min(100,s.h/43*100);if(s.d<=20)s.full=1;if(s.d>=25)s.full=0;if(!s.full)s.on=1;else if(!s.on){if(s.d>ref)ref=s.d;else if(ref-s.d>=2)s.on=1}}
+ render();setTimeout(poll,500)}
+function fill(){filled=1;if(s.cfg.apk)$('dl').href=s.cfg.apk;for(const k of['empty','full','reset','rise','group','s1','s2','tz','man','chk','dlt','hold','url','near','apk'])$('f')[k].value=s.cfg[k];$('f').sch.checked=!!s.cfg.sch}
+function render(){document.body.className=s.full?'full':'';
+ $('pct').textContent=Math.round(s.p)+'%';$('h').textContent=s.h.toFixed(1)+' cm';$('d').textContent='Jarak sensor '+s.d.toFixed(1)+' cm';
+ $('state').textContent=s.zz?'Mode tidur':s.err?'Sensor bermasalah':s.full?(s.on?'Air penuh!':'Penuh, alarm dijeda'):'Siaga';
+ $('mute').textContent='Jeda alarm';$('stream').setAttribute('opacity',s.p>last+.2?1:0);last=s.p}
+(function draw(){const t=250-Math.max(0,Math.min(100,s.p))*1.3;y+=(t-y)*.08;$('water').setAttribute('transform',`translate(0 ${y})`);requestAnimationFrame(draw)})();
+$('mute').onclick=async()=>{if(demo){if(s.full&&s.on){s.on=0;ref=s.d;return render()}$('mute').textContent='Bip!';return}try{await fetch('/api/mute',{method:'POST'})}catch(e){$('conn').textContent='Perintah gagal terkirim'}};
+$('f').onsubmit=async e=>{e.preventDefault();if(demo)return $('msg').textContent='Mode simulasi, tidak disimpan.';
+ try{const r=await fetch('/api/settings',{method:'POST',body:new URLSearchParams(new FormData(e.target))});$('msg').textContent=await r.text()}catch(x){$('msg').textContent='Gagal tersambung.'}};
+$('on').onclick=e=>{e.preventDefault();const u=$('f').url.value;if(u)location.href=u;else $('conn').textContent='Isi URL Worker di Pengaturan dulu'};
+$('find').onclick=async()=>{if(demo)return $('msg').textContent='Hanya bisa di halaman ESP32.';
+ $('msg').textContent='Mencari, tunggu sebentar…';
+ try{const r=await fetch('/api/groups',{method:'POST',body:new URLSearchParams(new FormData($('f')))});const t=await r.text();if(!r.ok)throw t;const j=JSON.parse(t);if(!j.data)throw j.detail;
+ $('groups').replaceChildren(...j.data.map(g=>{const b=document.createElement('button');b.type='button';b.className='alt';b.textContent=g.name;b.onclick=()=>{$('f').group.value=g.id;$('msg').textContent='Grup dipilih, tekan Simpan.'};return b}));$('msg').textContent='Pilih grup.'}
+ catch(x){$('msg').textContent='Gagal: '+x}};
+const route=()=>{const on=location.hash=='#pengaturan';$('set').hidden=!on;$('home').hidden=on};
+addEventListener('hashchange',route);route();$('gear').onclick=()=>location.hash=location.hash?'':'pengaturan';
+$('ota').onsubmit=e=>{e.preventDefault();if(demo)return $('omsg').textContent='Hanya bisa di halaman ESP32.';
+ const d=new FormData();d.append('fw',$('bin').files[0]);const x=new XMLHttpRequest();
+ x.open('POST','/update?pin='+encodeURIComponent($('opin').value));
+ x.upload.onprogress=v=>$('bar').value=v.loaded/v.total*100;
+ x.onload=()=>$('omsg').textContent=x.responseText;x.onerror=()=>$('omsg').textContent='Koneksi terputus, coba lagi.';
+ $('omsg').textContent='Mengunggah…';x.send(d)};
+poll();
+</script></body></html>
+)HTML";
