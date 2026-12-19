@@ -1,5 +1,12 @@
 name: build
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['PANDUAN.md', 'README.md', 'hardware/**', 'icons/**', 'worker/**']
+concurrency:
+  group: build
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -49,6 +56,7 @@ jobs:
         with: { name: apk, path: SmartBath.apk }
   release:
     needs: [firmware, apk]
+    if: ${{ !cancelled() && needs.firmware.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -1,4 +1,6 @@
 # Smart Bathtub
+Gambar skema: hardware/skema.svg dan hardware/skema.png
+
 ## Wiring
 | Bagian | Sambungan |
 |---|---|

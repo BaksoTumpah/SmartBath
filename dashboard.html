@@ -54,6 +54,7 @@ async function poll(){
  catch(e){if(++fail>2){if(!filled)demo=1;$('conn').textContent=demo?'Simulasi':'Perangkat terputus'}}
  if(demo){s.d+=dir*-.9;if(s.d<=16)dir=-1;if(s.d>=58)dir=1;s.h=63-s.d;s.p=Math.min(100,s.h/43*100);if(s.d<=20)s.full=1;if(s.d>=25)s.full=0;if(!s.full)s.on=1;else if(!s.on){if(s.d>ref)ref=s.d;else if(ref-s.d>=2)s.on=1}}
  render();setTimeout(poll,500)}
+if(location.hostname=='192.168.4.1')$('dl').hidden=true; // mode AP: tanpa internet
 function fill(){filled=1;if(s.cfg.apk)$('dl').href=s.cfg.apk;for(const k of['empty','full','reset','rise','group','s1','s2','tz','man','chk','dlt','hold','url','near','apk'])$('f')[k].value=s.cfg[k];$('f').sch.checked=!!s.cfg.sch}
 function render(){document.body.className=s.full?'full':'';
  $('pct').textContent=Math.round(s.p)+'%';$('h').textContent=s.h.toFixed(1)+' cm';$('d').textContent='Jarak sensor '+s.d.toFixed(1)+' cm';
