@@ -96,17 +96,27 @@ void sendPush(){
     h.end();
   }
 }
+volatile uint32_t fastUntil=0;           // server memberi tahu bila ada yang sedang memantau
 void sendStatus(bool force=false){
   static uint32_t last=0;
-  if(WiFi.status()!=WL_CONNECTED || !url.length() || (!force && millis()-last<(full?3000:10000))) return;
+  bool fast = fastUntil && millis()<fastUntil;
+  uint32_t gap = fast ? 1500 : (full ? 3000 : 15000);   // dipantau: cepat; tidak: hemat panas dan kuota
+  if(WiFi.status()!=WL_CONNECTED || !url.length() || (!force && millis()-last<gap)) return;
   last=millis();
   char j[240];
-  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}",dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
-  WiFiClientSecure c; c.setInsecure(); HTTPClient h;
-  h.setTimeout(4000);
+  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}",
+    dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+  static WiFiClientSecure c; static bool ready=false;   // koneksi dipakai ulang: cepat dan tidak panas
+  if(!ready){ c.setInsecure(); ready=true; }
+  HTTPClient h; h.setReuse(true); h.setTimeout(4000);
   if(h.begin(c,url+"/status")){
     h.addHeader("X-Key",key);
-    if(h.POST(j)==200 && h.getString()=="pause") remotePause=true;
+    int code=h.POST(j);
+    if(code==200){
+      String r=h.getString();
+      if(r.indexOf("pause")>=0) remotePause=true;
+      fastUntil = r.indexOf("fast")>=0 ? millis()+45000 : 0;
+    } else c.stop();
     h.end();
   }
 }
@@ -114,7 +124,8 @@ void waTask(void*){
   for(;;){
     sendStatus();
     sendPush();                           // tidak bergantung pada WhatsApp
-    if(waPending && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){
+    static uint32_t lw=0;
+    if(waPending && millis()-lw>2000 && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){ lw=millis();
       WiFiClientSecure c; c.setInsecure();
       HTTPClient h;
       if(h.begin(c,"https://api.fonnte.com/send")){
@@ -126,7 +137,7 @@ void waTask(void*){
         h.end();
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    vTaskDelay(pdMS_TO_TICKS(250));
   }
 }
 

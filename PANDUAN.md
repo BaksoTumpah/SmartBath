@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 10, 20 Desember 2026)
+# Panduan SmartBath (versi 11, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -131,10 +131,14 @@ Tombol **lonceng** di dashboard menampilkan riwayat notifikasi dan tombol **Kiri
 3. Matikan mode jangan ganggu, dan atur baterai SmartBath ke "tidak dibatasi". Di Oppo, Xiaomi, dan Vivo, izinkan juga **mulai otomatis**.
 4. Tekan lonceng > **Kirim notifikasi tes**.
 
+## Kecepatan data online
+Selama halaman online atau aplikasi (mode Online) terbuka, alat mengirim data tiap 1,5 detik dan halaman memperbarui tiap 2 detik. Di bagian atas tertulis umur datanya, misalnya "Online, data 2 detik lalu". Kalau tidak ada yang memantau, alat hanya mengirim tiap 15 detik supaya tidak panas dan hemat kuota. Saat bak penuh, tiap 3 detik.
+
 ## Suhu alat
 Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
 
 ## Riwayat perubahan
+- v11: data online hampir realtime (1,5 detik saat dipantau), koneksi dipakai ulang, umur data ditampilkan.
 - v10: tombol lonceng (riwayat notifikasi dan tes), perbaikan suara notifikasi (saluran baru bak_alarm2).
 - v9: filter riak dan gelombang air, notifikasi hampir penuh, penuh, habis, sensor, dan server bermasalah.
 - v8: aplikasi layar penuh, tab Lokal/Online masuk ke halaman, tanpa bar putih.
