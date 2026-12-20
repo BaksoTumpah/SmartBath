@@ -82,3 +82,21 @@ jobs:
         run: |
           gh release delete latest -y --cleanup-tag --repo ${{ github.repository }} || true
           gh release create latest files/* --title "Versi terbaru" --notes "SmartBath.apk, firmware-merged.bin (pasang pertama), firmware-ota.bin (update)" --repo ${{ github.repository }}
+  hosting:
+    runs-on: ubuntu-latest
+    env:
+      SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: ID proyek
+        id: p
+        if: env.SA != ''
+        run: echo "id=$(echo "$GS" | jq -r .project_info.project_id)" >> "$GITHUB_OUTPUT"
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.SA != ''
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: ${{ steps.p.outputs.id }}

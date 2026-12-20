@@ -25,8 +25,9 @@ button:disabled{opacity:.5}
 fieldset{border:2px solid var(--ink);border-radius:4px;margin:0 0 14px;padding:10px 12px}legend{font:700 1.05rem Georgia,serif;padding:0 6px}select{width:100%;padding:9px;font:inherit}
 .sw{display:flex;border:2px solid var(--ink);border-radius:4px;margin:10px 0}.sw>*{flex:1;text-align:center;padding:10px;color:var(--ink);text-decoration:none;font-weight:700}.sw>.on{background:var(--ink);color:var(--bg)}
 .dl{display:block;text-align:center;padding:12px;margin:10px 0;border:2px dashed var(--ink);color:var(--ink);font-weight:700;text-decoration:none}
+[hidden]{display:none!important}
 </style></head><body><main>
-<div class="row"><div><h1>SmartBath</h1><small id="conn">Menyambung…</small></div><button id="gear" aria-label="Pengaturan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="3.3 2.98"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="3"/></svg></button></div><div id="home"><a class="dl" id="dl" href="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk">Unduh aplikasi SmartBath<br><small>butuh internet; tanpa internet, buka halaman ini lewat Chrome</small></a><nav class="sw"><span class="on">Lokal</span><a href="#" id="on">Online</a></nav>
+<div class="row"><div><h1>SmartBath</h1><small id="conn">Menyambung…</small></div><button id="gear" aria-label="Pengaturan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="3.3 2.98"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="3"/></svg></button></div><div id="home"><div id="login" hidden><input id="srv" placeholder="Alamat server (https://….workers.dev)" hidden><input id="pw" type="password" placeholder="Sandi pemantau"><button id="go">Masuk</button></div><a class="dl" id="dl" href="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk">Unduh aplikasi SmartBath<br><small>butuh internet; tanpa internet, buka halaman ini lewat Chrome</small></a><nav class="sw"><span class="on">Lokal</span><a href="#" id="on">Online</a></nav>
 <svg viewBox="0 0 400 290" role="img" aria-label="Bak mandi semen dan tinggi airnya">
 <defs><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence baseFrequency=".8" numOctaves="2"/><feColorMatrix values="0 0 0 0 .2 0 0 0 0 .18 0 0 0 0 .16 0 0 0 .5 0"/><feComposite in2="SourceGraphic" operator="in"/></filter><clipPath id="c"><path d="M70 82H330V250H70Z"/></clipPath></defs>
 <path d="M44 82L70 56H382L356 82Z" fill="var(--wall)"/><path d="M356 82L382 56V244L356 270Z" fill="#6f6b64"/>
@@ -48,10 +49,19 @@ fieldset{border:2px solid var(--ink);border-radius:4px;margin:0 0 14px;padding:1
 <button class="alt" onclick="location.hash=''">Kembali</button></section>
 </main><script>
 const $=i=>document.getElementById(i);
+const ON=!!document.querySelector('meta[name=online]'),BASE=localStorage.w||'',VH=()=>({'X-View':localStorage.k||''});
 let wave=a=>{let p='M0 0';for(let x=0;x<560;x+=80)p+=`q20 ${-a} 40 0t40 0`;return p+'V220H0Z'};
 $('w1').setAttribute('d',wave(7));$('w2').setAttribute('d',wave(-10));
 let s={d:58,p:12,h:5,full:0,on:1,err:0},demo=0,ref=0,fail=0,y=250,last=0,dir=1,filled=0;
+async function onPoll(){try{const r=await fetch(BASE+'/data',{headers:VH()});
+ if(r.status==403){$('login').hidden=false;$('conn').textContent='Masukkan sandi';return}
+ const x=await r.json(),v=x.v,h=Math.max(0,v.e-v.d);
+ s={d:v.d,h:h,p:Math.min(100,h/(v.e-v.f)*100),full:v.full,on:v.on,err:v.err,zz:0};
+ if(v.ip)$('lok').href='http://'+v.ip;
+ $('conn').textContent=Date.now()-x.at>30000?'Alat offline atau tidur, terakhir '+new Date(x.at).toLocaleTimeString('id'):'Online'
+}catch(e){$('conn').textContent='Belum ada data'}}
 async function poll(){
+ if(ON){await onPoll();render();setTimeout(poll,5000);return}
  if(!demo)try{const r=await fetch('/api/status',{signal:AbortSignal.timeout(1500)});if(!r.ok)throw 0;s=await r.json();fail=0;filled||fill();$('conn').textContent='Lokal, tersambung'}
  catch(e){if(++fail>2){if(!filled)demo=1;$('conn').textContent=demo?'Simulasi':'Perangkat terputus'}}
  if(demo){s.d+=dir*-.9;if(s.d<=16)dir=-1;if(s.d>=58)dir=1;s.h=63-s.d;s.p=Math.min(100,s.h/43*100);if(s.d<=20)s.full=1;if(s.d>=25)s.full=0;if(!s.full)s.on=1;else if(!s.on){if(s.d>ref)ref=s.d;else if(ref-s.d>=2)s.on=1}}
@@ -63,7 +73,7 @@ function render(){document.body.className=s.full?'full':'';
  $('state').textContent=s.zz?'Mode tidur':s.err?'Sensor bermasalah':s.full?(s.on?'Air penuh!':'Penuh, alarm dijeda'):'Siaga';
  $('mute').textContent='Jeda alarm';$('stream').setAttribute('opacity',s.p>last+.2?1:0);last=s.p}
 (function draw(){const t=250-Math.max(0,Math.min(100,s.p))*1.3;y+=(t-y)*.08;$('water').setAttribute('transform',`translate(0 ${y})`);requestAnimationFrame(draw)})();
-$('mute').onclick=async()=>{if(demo){if(s.full&&s.on){s.on=0;ref=s.d;return render()}$('mute').textContent='Bip!';return}try{await fetch('/api/mute',{method:'POST'})}catch(e){$('conn').textContent='Perintah gagal terkirim'}};
+$('mute').onclick=async()=>{if(ON){fetch(BASE+'/pause',{method:'POST',headers:VH()});$('conn').textContent='Perintah dikirim, menunggu alat…';return}if(demo){if(s.full&&s.on){s.on=0;ref=s.d;return render()}$('mute').textContent='Bip!';return}try{await fetch('/api/mute',{method:'POST'})}catch(e){$('conn').textContent='Perintah gagal terkirim'}};
 $('f').onsubmit=async e=>{e.preventDefault();if(demo)return $('msg').textContent='Mode simulasi, tidak disimpan.';
  try{const r=await fetch('/api/settings',{method:'POST',body:new URLSearchParams(new FormData(e.target))});$('msg').textContent=await r.text()}catch(x){$('msg').textContent='Gagal tersambung.'}};
 $('on').onclick=e=>{e.preventDefault();const u=$('f').url.value;if(u)location.href=u;else $('conn').textContent='Isi URL Worker di Pengaturan dulu'};
@@ -80,6 +90,9 @@ $('ota').onsubmit=e=>{e.preventDefault();if(demo)return $('omsg').textContent='H
  x.upload.onprogress=v=>$('bar').value=v.loaded/v.total*100;
  x.onload=()=>$('omsg').textContent=x.responseText;x.onerror=()=>$('omsg').textContent='Koneksi terputus, coba lagi.';
  $('omsg').textContent='Mengunggah…';x.send(d)};
+if(ON){$('gear').hidden=true;$('dl').hidden=true;document.querySelector('.sw').innerHTML='<a id="lok">Lokal</a><span class="on">Online</span>';
+ if(location.hostname.endsWith('web.app'))$('srv').hidden=false;
+ $('go').onclick=()=>{localStorage.k=$('pw').value;if($('srv').value)localStorage.w=$('srv').value.trim().replace(/\/$/,'');location.reload()}}
 poll();
 </script></body></html>
 )HTML";

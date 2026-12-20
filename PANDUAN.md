@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 3, 20 Desember 2026)
+# Panduan SmartBath (versi 4, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -22,6 +22,9 @@ Ikuti gambar `hardware/skema.png` (ada di repo). Hal wajib:
 - Semua GND disatukan.
 - Letakkan sensor tegak lurus menghadap air, jauh dari aliran keran dan dinding.
 
+### Versi sederhana: buzzer kecil 3V tanpa transistor
+Buzzer aktif 3V 2 pin boleh disambung langsung: GPIO4 > resistor 100 ohm (boleh dilewati kalau terlalu pelan) > kaki (+) buzzer, kaki (-) ke GND. Tidak perlu MT3608 dan transistor. Syaratnya arus buzzer di bawah sekitar 20 mA (buzzer kecil umumnya aman). Jika suaranya lemah atau buzzernya besar, pakai transistor (S8050 atau 2N2222, bisa dicopot dari barang elektronik bekas atau dibeli murah), atau modul relay/MOSFET yang sudah berisi transistor.
+
 ## 3. Firebase (notifikasi)
 1. Buka console.firebase.google.com, **Create project**, nama `smart-bak`. Analytics boleh dimatikan.
 2. Tekan ikon Android. Package name ketik persis: `id.smartbak.smartbak`.
@@ -44,6 +47,14 @@ Ikuti gambar `hardware/skema.png` (ada di repo). Hal wajib:
 3. Tab **Actions**: build berjalan otomatis setiap ada perubahan kode, atau jalankan manual lewat **build > Run workflow**. Tunggu centang hijau (belasan menit).
 4. Hasilnya ada di **Releases > Versi terbaru**: `SmartBath.apk`, `firmware-merged.bin` (pemasangan pertama), `firmware-ota.bin` (update).
 Repo ini publik: jangan pernah mengunggah private key, dan ganti PIN bawaan di bagian 8.
+
+### 5b. Alamat smartbath.web.app (sekali saja)
+Halaman online dipasang di Firebase Hosting dan membaca data dari Worker Cloudflare, jadi yang tampil di browser adalah `smartbath.web.app`.
+1. Firebase Console > **Build > Hosting > Get started** (lewati langkah CLI) > **Add another site** > ID `smartbath`. Jika sudah dipakai orang lain, pilih nama lain dan ubah `"site"` di `firebase.json`.
+2. console.cloud.google.com > pilih proyek yang sama > **IAM & Admin > IAM** > cari akun `firebase-adminsdk-…` > pensil > **Add another role** > `Firebase Hosting Admin` > Save.
+3. GitHub > Settings > Secrets > New secret: `FIREBASE_SERVICE_ACCOUNT`, isi seluruh isi file private key dari 3.4 (aman karena disimpan terenkripsi sebagai secret, bukan di kode).
+4. Tempel ulang `worker/worker.js` ke Cloudflare (4.4) lalu Deploy, supaya halaman web.app boleh membaca data.
+5. Tab Actions: job **hosting** harus hijau. Buka `smartbath.web.app`, isi alamat Worker dan sandi VIEW.
 
 ## 6. Pasang firmware pertama kali (pakai kabel)
 File: `firmware-merged.bin`, alamat `0x0`, chip ESP32-C3.
@@ -102,4 +113,5 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 - v1: panduan pertama.
 - v2: nama SmartBath, tombol unduh, hasil build masuk Releases.
 - v3 (uji): firmware sudah berhasil dibangun di GitHub Actions; APK belum diuji karena menunggu secret.
+- v4: buzzer kecil 3V tanpa transistor, halaman online sama dengan dashboard, alamat smartbath.web.app lewat Firebase Hosting.
 - v3: skema di repo, ikon penggaris air, build otomatis tiap perubahan kode, tombol unduh disembunyikan di mode AP, langkah pemula lebih lengkap.
