@@ -91,7 +91,7 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 ## 12. Jika bermasalah
 | Gejala | Periksa |
 |---|---|
-| Actions merah | Buka langkah yang gagal, salin pesan errornya. Jika "GOOGLE_SERVICES_JSON belum dibuat": lakukan 5.2 |
+| Actions merah | Log tersimpan di repo, cabang `buildlog-firmware` dan `buildlog-apk` (file log.txt). Salin isinya ke chat. Jika tertulis "GOOGLE_SERVICES_JSON belum dibuat": lakukan 5.2 |
 | Online minta sandi terus | Secret VIEW |
 | Online "Belum ada data" | URL Worker, KEY, binding DB, internet rumah |
 | Tidak ada notifikasi | Secret SA, izin notifikasi, nama paket di Firebase |
@@ -101,4 +101,5 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 ## Riwayat perubahan
 - v1: panduan pertama.
 - v2: nama SmartBath, tombol unduh, hasil build masuk Releases.
+- v3 (uji): firmware sudah berhasil dibangun di GitHub Actions; APK belum diuji karena menunggu secret.
 - v3: skema di repo, ikon penggaris air, build otomatis tiap perubahan kode, tombol unduh disembunyikan di mode AP, langkah pemula lebih lengkap.
