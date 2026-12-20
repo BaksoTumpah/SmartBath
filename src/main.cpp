@@ -15,6 +15,8 @@ String pinCode="110610";           // bisa diganti di Pengaturan
 volatile bool remotePause=false;
 
 WebServer server(80);
+float chipT(){ float t=temperatureRead(); return isfinite(t) ? t : -999; }
+bool passive=false;   // false = buzzer aktif, true = buzzer pasif (sirene)
 WiFiManager wm;
 Preferences pref;
 float riseCm=2, refDist=0;
@@ -65,7 +67,7 @@ void sendStatus(){
   if(WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<(full?3000:10000)) return;
   last=millis();
   char j[200];
-  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\"}",dist,emptyCm,fullCm,full,buzOn,sensorErr,temperatureRead(),WiFi.localIP().toString().c_str());
+  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\"}",dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str());
   WiFiClientSecure c; c.setInsecure(); HTTPClient h;
   if(h.begin(c,url+"/status")){
     h.addHeader("X-Key",key);
@@ -162,7 +164,8 @@ float measure(){
   std::sort(s,s+k); return s[k/2];
 }
 void goSleep(){
-  digitalWrite(BUZ,LOW); digitalWrite(LED,LOW);
+  if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW);
+  digitalWrite(LED,LOW);
   uint32_t sec=moving?30:chkMin*60;       // air berubah: cek lebih rapat
   if(manualEnd) sec=min<uint32_t>(sec,max<long>(1,manualEnd-time(nullptr)));
   else { struct tm t; if(getLocalTime(&t,0)){
@@ -182,8 +185,8 @@ void routes(){
     char j[860];
     snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\"}}",
-      dist,temperatureRead(),h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str());
+      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d}}",
+      dist,chipT(),h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive);
     server.send(200,"application/json",j);
   });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });
@@ -200,7 +203,7 @@ void routes(){
     HTTPUpload& u=server.upload();
     if(u.status==UPLOAD_FILE_START){
       otaOk=false;
-      if(server.arg("pin")==pinCode && !full){ digitalWrite(BUZ,LOW); Update.begin(UPDATE_SIZE_UNKNOWN); }
+      if(server.arg("pin")==pinCode && !full){ if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW); Update.begin(UPDATE_SIZE_UNKNOWN); }
     }
     else if(u.status==UPLOAD_FILE_WRITE && Update.isRunning()) Update.write(u.buf,u.currentSize);
     else if(u.status==UPLOAD_FILE_END && Update.isRunning()) otaOk=Update.end(true);
@@ -215,6 +218,8 @@ void routes(){
     float up=server.arg("rise").toFloat();
     if(up>=1 && up<=20){ riseCm=up; pref.putFloat("up",up); }
     if(server.arg("token").length()){ token=server.arg("token"); pref.putString("tk",token); }
+    bool needRestart=false, nb=server.arg("bz")=="1";
+    if(nb!=passive){ pref.putBool("bz",nb); needRestart=true; }
     String np=server.arg("newpin");
     if(np.length()>=4 && np.length()<=8){ pinCode=np; pref.putString("pin",np); }
     url=server.arg("url"); if(url.endsWith("/")) url.remove(url.length()-1); url.replace("\"",""); pref.putString("url",url);
@@ -229,7 +234,8 @@ void routes(){
     holdSec=constrain(server.arg("hold").toInt(),2,9); pref.putInt("hd",holdSec);
     pref.putInt("ck",chkMin); pref.putFloat("dl",deltaCm);
     woke=false; setClock();
-    server.send(200,"text/plain","Tersimpan.");
+    server.send(200,"text/plain",needRestart?"Tersimpan. Alat restart sebentar.":"Tersimpan.");
+    if(needRestart){ delay(400); ESP.restart(); }
   });
 }
 
@@ -245,6 +251,8 @@ void setup(){
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
+  passive=pref.getBool("bz",false);
+  if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
   auto cause=esp_sleep_get_wakeup_cause();
   if(cause==ESP_SLEEP_WAKEUP_GPIO){
     manualEnd=0; woke=inWindow(); chirp=millis();
@@ -253,7 +261,7 @@ void setup(){
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
     if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; waPending=true; push=2; digitalWrite(BUZ,HIGH);
+      dist=d; full=true; waPending=true; push=2; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
@@ -284,7 +292,10 @@ void loop(){
     lastD=dist; moving=false; goSleep();
   }
   // bip putus-putus
-  digitalWrite(BUZ, (full && buzOn && (now%1000)<500) || (chirp && millis()-chirp<60));
+  bool ring=full && buzOn, tes=chirp && millis()-chirp<60;
+  if(passive){                              // sirene naik 500-1700 Hz tiap detik
+    if(ring) ledcWriteTone(0,500+(now%1000)*1.2); else if(tes) ledcWriteTone(0,2000); else ledcWriteTone(0,0);
+  } else digitalWrite(BUZ,(ring && (now%1000)<500) || tes);
   digitalWrite(LED, !buzOn || (sensorErr && (now%400)<200));
 
   bool up=WiFi.status()==WL_CONNECTED;
