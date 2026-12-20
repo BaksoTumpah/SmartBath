@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 9, 20 Desember 2026)
+# Panduan SmartBath (versi 10, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -123,10 +123,19 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 | Server atau alat bermasalah | Tidak ada data dari alat lebih dari 5 menit (bukan saat tidur yang disengaja) | Biasa |
 Saat alat deep sleep, notifikasi hampir penuh, habis, dan sensor tidak dikirim. Hanya penuh yang membangunkan alat. Jika Cloudflare atau Firebase sendiri mati, notifikasi tidak bisa dikirim, tapi buzzer di alat tetap bekerja.
 
+Tombol **lonceng** di dashboard menampilkan riwayat notifikasi dan tombol **Kirim notifikasi tes**. Di halaman alat, riwayatnya sejak alat menyala. Di halaman online, riwayat 7 hari terakhir.
+
+### Jika notifikasi masuk tapi senyap
+1. Pasang APK terbaru (suara alarm sebelumnya terhapus saat aplikasi dikecilkan) dan tempel ulang `worker.js`. Buka aplikasi sekali setelah pemasangan.
+2. Setelan HP > Aplikasi > SmartBath > Notifikasi: kategori **Alarm bak** harus menyala, dengan suara dan pop-up diizinkan.
+3. Matikan mode jangan ganggu, dan atur baterai SmartBath ke "tidak dibatasi". Di Oppo, Xiaomi, dan Vivo, izinkan juga **mulai otomatis**.
+4. Tekan lonceng > **Kirim notifikasi tes**.
+
 ## Suhu alat
 Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
 
 ## Riwayat perubahan
+- v10: tombol lonceng (riwayat notifikasi dan tes), perbaikan suara notifikasi (saluran baru bak_alarm2).
 - v9: filter riak dan gelombang air, notifikasi hampir penuh, penuh, habis, sensor, dan server bermasalah.
 - v8: aplikasi layar penuh, tab Lokal/Online masuk ke halaman, tanpa bar putih.
 - v7: pengaturan memakai tinggi air dari dasar, halaman alat tidak lagi jatuh ke mode simulasi, suhu tidak membuat data rusak, pilihan buzzer pasif untuk sirene, label versi di dashboard.

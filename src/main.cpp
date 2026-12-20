@@ -28,6 +28,9 @@ String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBat
 float nearCm=25; bool nearSent=false;
 volatile uint8_t pend=0;               // bit0 hampir penuh, bit1 penuh, bit2 habis, bit3 sensor
 long sleepSecs=0;                       // dikirim ke server sebelum tidur panjang
+struct Ev { uint8_t t; uint32_t ms; };
+Ev evlog[20]; int evn=0;
+void raise(int bit){ pend|=(1<<bit); evlog[evn%20]={(uint8_t)bit,millis()}; evn++; }   // antrean kirim + riwayat
 float lvl=0, cand=0; int candN=0, fullN=0, resetN=0, nearN=0, emptyN=0; bool hadWater=false, errSent=false;
 const int NB=15;                        // jendela 3 detik untuk menyaring riak
 float buf[NB]; int n=0, idx=0;
@@ -39,7 +42,7 @@ void readSensor(){
   float d=pulseIn(ECHO,HIGH,25000)*0.01715f;
   if(d<2 || d>400){
     sensorErr=millis()-tOk>3000;
-    if(sensorErr && !errSent){ errSent=true; pend|=8; }
+    if(sensorErr && !errSent){ errSent=true; raise(3); }
     return;
   }
   tOk=millis(); sensorErr=false;
@@ -57,18 +60,18 @@ void readSensor(){
   dist=lvl;
   // Penuh harus bertahan 2 detik, siaga lagi 5 detik
   if(!full){
-    if(lvl<=fullCm){ if(++fullN>=10){ full=true; waPending=true; pend|=2; pend&=~1; fullN=0; } } else fullN=0;
+    if(lvl<=fullCm){ if(++fullN>=10){ full=true; waPending=true; raise(1); pend&=~1; fullN=0; } } else fullN=0;
   } else {
     if(lvl>=resetCm){ if(++resetN>=25){ full=false; waPending=false; pend&=~2; resetN=0; } } else resetN=0;
   }
   // Hampir penuh
   if(!nearSent){
-    if(lvl<=nearCm){ if(++nearN>=10){ nearSent=true; nearN=0; if(!full) pend|=1; } } else nearN=0;
+    if(lvl<=nearCm){ if(++nearN>=10){ nearSent=true; nearN=0; if(!full) raise(0); } } else nearN=0;
   } else if(lvl>=nearCm+3){ nearSent=false; pend&=~1; }
   // Air habis: pernah ada air >12 cm, lalu tinggi <=3 cm selama 10 detik
   float hgt=emptyCm-lvl;
   if(hgt>12){ hadWater=true; emptyN=0; }
-  else if(hadWater && hgt<=3){ if(++emptyN>=50){ pend|=4; hadWater=false; emptyN=0; } }
+  else if(hadWater && hgt<=3){ if(++emptyN>=50){ raise(2); hadWater=false; emptyN=0; } }
   else emptyN=0;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
   else if(!buzOn){
@@ -82,9 +85,9 @@ void sendPush(){
   static uint32_t last=0;
   if(!pend || WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<3000) return;
   last=millis();
-  static const char* ev[]={"near","full","empty","sensor"};
-  static const int order[]={1,0,2,3};     // penuh didahulukan
-  int i=-1; for(int k=0;k<4;k++) if(pend&(1<<order[k])){ i=order[k]; break; }
+  static const char* ev[]={"near","full","empty","sensor","test"};
+  static const int order[]={1,0,2,3,4};     // penuh didahulukan
+  int i=-1; for(int k=0;k<5;k++) if(pend&(1<<order[k])){ i=order[k]; break; }
   if(i<0) return;
   WiFiClientSecure c; c.setInsecure(); HTTPClient h; h.setTimeout(5000);
   if(h.begin(c,url)){
@@ -222,6 +225,17 @@ void routes(){
       dist,chipT(),h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive);
     server.send(200,"application/json",j);
   });
+  server.on("/api/events",[]{
+    static const char* N[]={"near","full","empty","sensor","test"};
+    String o="[";
+    for(int i=0;i<min(evn,20);i++){
+      Ev&e=evlog[(evn-1-i)%20];
+      if(i) o+=",";
+      o+="{\"t\":\""+String(N[e.t])+"\",\"ago\":"+String((millis()-e.ms)/1000)+"}";
+    }
+    server.send(200,"application/json",o+"]");
+  });
+  server.on("/api/test",HTTP_POST,[]{ raise(4); server.send(200,"text/plain","OK"); });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });
   server.on("/api/groups",HTTP_POST,[]{
     if(server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
@@ -294,7 +308,7 @@ void setup(){
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
     if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; waPending=true; pend|=2; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
+      dist=d; full=true; waPending=true; raise(1); if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
