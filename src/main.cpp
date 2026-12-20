@@ -26,23 +26,50 @@ bool full=false, buzOn=true, sensorErr=false, serverUp=false;
 volatile bool waPending=false;
 String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk";
 float nearCm=25; bool nearSent=false;
-volatile int push=0;                    // 1 = hampir penuh, 2 = penuh
-float buf[5]; int n=0, idx=0;
+volatile uint8_t pend=0;               // bit0 hampir penuh, bit1 penuh, bit2 habis, bit3 sensor
+long sleepSecs=0;                       // dikirim ke server sebelum tidur panjang
+float lvl=0, cand=0; int candN=0, fullN=0, resetN=0, nearN=0, emptyN=0; bool hadWater=false, errSent=false;
+const int NB=15;                        // jendela 3 detik untuk menyaring riak
+float buf[NB]; int n=0, idx=0;
 uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 
 void readSensor(){
   digitalWrite(TRIG,LOW); delayMicroseconds(3);
   digitalWrite(TRIG,HIGH); delayMicroseconds(10); digitalWrite(TRIG,LOW);
   float d=pulseIn(ECHO,HIGH,25000)*0.01715f;
-  if(d<2 || d>400){ sensorErr=millis()-tOk>3000; return; }
+  if(d<2 || d>400){
+    sensorErr=millis()-tOk>3000;
+    if(sensorErr && !errSent){ errSent=true; pend|=8; }
+    return;
+  }
   tOk=millis(); sensorErr=false;
-  buf[idx]=d; idx=(idx+1)%5; if(n<5) n++;
-  if(n<5) return;
-  float s[5]; memcpy(s,buf,sizeof s); std::sort(s,s+5); dist=s[2];
-  if(!full && dist<=fullCm){ full=true; waPending=true; push=2; }
-  else if(full && dist>=resetCm){ full=false; waPending=false; }
-  if(!nearSent && dist<=nearCm){ nearSent=true; if(!full) push=1; }
-  else if(nearSent && dist>=nearCm+3){ nearSent=false; push=0; }
+  if(errSent){ errSent=false; pend&=~8; }
+  buf[idx]=d; idx=(idx+1)%NB; if(n<NB) n++;
+  if(n<NB) return;
+  float s[NB]; memcpy(s,buf,sizeof s); std::sort(s,s+NB); float m=s[NB/2];
+  // Riak dan gelombang: ikuti perubahan wajar, lonjakan >3 cm harus bertahan 8 detik
+  if(lvl==0) lvl=m;
+  else if(fabs(m-lvl)<=3){ lvl=m; candN=0; }
+  else {
+    if(candN>0 && fabs(m-cand)<=2) candN++; else { cand=m; candN=1; }
+    if(candN>=40){ lvl=cand; candN=0; }
+  }
+  dist=lvl;
+  // Penuh harus bertahan 2 detik, siaga lagi 5 detik
+  if(!full){
+    if(lvl<=fullCm){ if(++fullN>=10){ full=true; waPending=true; pend|=2; pend&=~1; fullN=0; } } else fullN=0;
+  } else {
+    if(lvl>=resetCm){ if(++resetN>=25){ full=false; waPending=false; pend&=~2; resetN=0; } } else resetN=0;
+  }
+  // Hampir penuh
+  if(!nearSent){
+    if(lvl<=nearCm){ if(++nearN>=10){ nearSent=true; nearN=0; if(!full) pend|=1; } } else nearN=0;
+  } else if(lvl>=nearCm+3){ nearSent=false; pend&=~1; }
+  // Air habis: pernah ada air >12 cm, lalu tinggi <=3 cm selama 10 detik
+  float hgt=emptyCm-lvl;
+  if(hgt>12){ hadWater=true; emptyN=0; }
+  else if(hadWater && hgt<=3){ if(++emptyN>=50){ pend|=4; hadWater=false; emptyN=0; } }
+  else emptyN=0;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
   else if(!buzOn){
     if(dist>refDist) refDist=dist;        // ikuti titik air terendah
@@ -53,22 +80,27 @@ void readSensor(){
 // Task terpisah agar pengiriman WA tidak menahan alarm dan tombol
 void sendPush(){
   static uint32_t last=0;
-  if(!push || WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<10000) return;
-  last=millis(); int level=push;
-  WiFiClientSecure c; c.setInsecure(); HTTPClient h;
+  if(!pend || WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<3000) return;
+  last=millis();
+  static const char* ev[]={"near","full","empty","sensor"};
+  static const int order[]={1,0,2,3};     // penuh didahulukan
+  int i=-1; for(int k=0;k<4;k++) if(pend&(1<<order[k])){ i=order[k]; break; }
+  if(i<0) return;
+  WiFiClientSecure c; c.setInsecure(); HTTPClient h; h.setTimeout(5000);
   if(h.begin(c,url)){
     h.addHeader("X-Key",key);
-    if(h.POST(level==2?"full":"near")==200 && push==level) push=0;
+    if(h.POST(ev[i])==200) pend&=~(1<<i);
     h.end();
   }
 }
-void sendStatus(){
+void sendStatus(bool force=false){
   static uint32_t last=0;
-  if(WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<(full?3000:10000)) return;
+  if(WiFi.status()!=WL_CONNECTED || !url.length() || (!force && millis()-last<(full?3000:10000))) return;
   last=millis();
-  char j[200];
-  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\"}",dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str());
+  char j[240];
+  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}",dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
   WiFiClientSecure c; c.setInsecure(); HTTPClient h;
+  h.setTimeout(4000);
   if(h.begin(c,url+"/status")){
     h.addHeader("X-Key",key);
     if(h.POST(j)==200 && h.getString()=="pause") remotePause=true;
@@ -152,8 +184,8 @@ void button(){
 }
 
 float measure(){
-  float s[5]; int k=0;
-  for(int i=0;i<5;i++){
+  float s[9]; int k=0;
+  for(int i=0;i<9;i++){
     digitalWrite(TRIG,LOW); delayMicroseconds(3);
     digitalWrite(TRIG,HIGH); delayMicroseconds(10); digitalWrite(TRIG,LOW);
     float d=pulseIn(ECHO,HIGH,25000)*0.01715f;
@@ -163,14 +195,15 @@ float measure(){
   if(k<3) return -1;
   std::sort(s,s+k); return s[k/2];
 }
-void goSleep(){
+void goSleep(bool announce=false){
   if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW);
   digitalWrite(LED,LOW);
-  uint32_t sec=moving?30:chkMin*60;       // air berubah: cek lebih rapat
-  if(manualEnd) sec=min<uint32_t>(sec,max<long>(1,manualEnd-time(nullptr)));
+  uint32_t sec=moving?30:chkMin*60; long total=0;       // air berubah: cek lebih rapat
+  if(manualEnd){ total=manualEnd-time(nullptr); sec=min<uint32_t>(sec,max<long>(1,total)); }
   else { struct tm t; if(getLocalTime(&t,0)){
     int left=((s2-(t.tm_hour*60+t.tm_min)+1440)%1440)*60-t.tm_sec;
-    if(left>0) sec=min<uint32_t>(sec,left); } }
+    if(left>0){ total=left; sec=min<uint32_t>(sec,left); } } }
+  if(announce && total>0 && WiFi.status()==WL_CONNECTED && url.length()){ sleepSecs=total; sendStatus(true); }  // beri tahu server: tidur sengaja
   while(digitalRead(BTN)==LOW) delay(10);
   esp_sleep_enable_timer_wakeup(sec*1000000ULL);
   esp_deep_sleep_enable_gpio_wakeup(1ULL<<BTN,ESP_GPIO_WAKEUP_GPIO_LOW);
@@ -261,7 +294,7 @@ void setup(){
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
     if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; waPending=true; push=2; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
+      dist=d; full=true; waPending=true; pend|=2; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
@@ -289,7 +322,7 @@ void loop(){
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
   if(asleep() && !full && !Update.isRunning() && (manualEnd || (now>120000 && n>=5))){
     delay(80);                         // selesaikan bip
-    lastD=dist; moving=false; goSleep();
+    lastD=dist; moving=false; goSleep(true);
   }
   // bip putus-putus
   bool ring=full && buzOn, tes=chirp && millis()-chirp<60;

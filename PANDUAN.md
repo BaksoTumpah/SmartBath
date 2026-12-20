@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 8, 20 Desember 2026)
+# Panduan SmartBath (versi 9, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -40,6 +40,7 @@ Buzzer aktif 3V 2 pin boleh disambung langsung: GPIO4 > resistor 100 ohm (boleh 
 6. **Settings > Variables and Secrets > Add**, tipe **Secret**, tiga kali: `KEY`, `VIEW`, dan `SA` (salin SELURUH isi private key dari 3.4).
 7. **Deploy** lagi. Salin alamatnya, misalnya `https://smart-bak.namamu.workers.dev` (tanpa / di akhir).
 8. Tes: buka alamat itu di Chrome. Harus muncul "Smart Bathtub Online".
+9. Cron: Worker > **Settings > Triggers > Cron Triggers > Add**, isi `*/5 * * * *`, simpan. Ini yang mengirim peringatan "server atau alat bermasalah" bila alat diam lebih dari 5 menit.
 
 ## 5. GitHub (sekali saja)
 1. Buka repo `BaksoTumpah/SmartBath` > **Settings > Secrets and variables > Actions > New repository secret**.
@@ -112,10 +113,21 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh |
 | Sensor bermasalah | Kabel TRIG/ECHO dan pembagi tegangan |
 
+## Notifikasi di HP
+| Kejadian | Syarat | Suara |
+|---|---|---|
+| Hampir penuh | Air mencapai tinggi peringatan selama 2 detik | Alarm |
+| Penuh | Air mencapai batas penuh selama 2 detik | Alarm |
+| Air habis | Tadinya ada air, lalu tinggi 3 cm atau kurang selama 10 detik | Biasa |
+| Sensor bermasalah | Sensor tidak terbaca lebih dari 3 detik | Biasa |
+| Server atau alat bermasalah | Tidak ada data dari alat lebih dari 5 menit (bukan saat tidur yang disengaja) | Biasa |
+Saat alat deep sleep, notifikasi hampir penuh, habis, dan sensor tidak dikirim. Hanya penuh yang membangunkan alat. Jika Cloudflare atau Firebase sendiri mati, notifikasi tidak bisa dikirim, tapi buzzer di alat tetap bekerja.
+
 ## Suhu alat
 Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
 
 ## Riwayat perubahan
+- v9: filter riak dan gelombang air, notifikasi hampir penuh, penuh, habis, sensor, dan server bermasalah.
 - v8: aplikasi layar penuh, tab Lokal/Online masuk ke halaman, tanpa bar putih.
 - v7: pengaturan memakai tinggi air dari dasar, halaman alat tidak lagi jatuh ke mode simulasi, suhu tidak membuat data rusak, pilihan buzzer pasif untuk sirene, label versi di dashboard.
 - v6: APK diperkecil (per jenis prosesor + obfuscate), dari sekitar 49 MB.

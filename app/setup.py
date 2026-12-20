@@ -28,6 +28,8 @@ class MainActivity : FlutterActivity() {
             ch.setSound(Uri.parse("android.resource://$packageName/raw/alarm"),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel("bak_info", "Info bak", NotificationManager.IMPORTANCE_DEFAULT))
         }
     }
 }
