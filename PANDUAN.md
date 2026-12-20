@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 7, 20 Desember 2026)
+# Panduan SmartBath (versi 8, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -85,8 +85,8 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 ## 9. Aplikasi Android
 1. Pasang `SmartBath.apk` (izinkan "sumber tidak dikenal").
 2. Buka dengan internet aktif, izinkan notifikasi. Harus tertulis "Notifikasi aktif".
-3. Ikon rantai: isi IP lokal dan alamat Worker.
-4. Switch **Online**, masukkan VIEW.
+3. Tombol rantai (pojok kanan bawah): isi IP lokal dan alamat Worker.
+4. Tab **Lokal | Online** ada di bagian atas halaman hijau. Pilih **Online**, masukkan VIEW.
 5. Setelan HP > Aplikasi > SmartBath > baterai: "tidak dibatasi".
 
 ## 10. Uji sebelum dipakai
@@ -116,6 +116,7 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
 
 ## Riwayat perubahan
+- v8: aplikasi layar penuh, tab Lokal/Online masuk ke halaman, tanpa bar putih.
 - v7: pengaturan memakai tinggi air dari dasar, halaman alat tidak lagi jatuh ke mode simulasi, suhu tidak membuat data rusak, pilihan buzzer pasif untuk sirene, label versi di dashboard.
 - v6: APK diperkecil (per jenis prosesor + obfuscate), dari sekitar 49 MB.
 - v5: suhu chip di dashboard dengan warna adaptif dan peringatan.
