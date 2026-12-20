@@ -64,8 +64,8 @@ void sendStatus(){
   static uint32_t last=0;
   if(WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<(full?3000:10000)) return;
   last=millis();
-  char j[176];
-  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"ip\":\"%s\"}",dist,emptyCm,fullCm,full,buzOn,sensorErr,WiFi.localIP().toString().c_str());
+  char j[200];
+  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\"}",dist,emptyCm,fullCm,full,buzOn,sensorErr,temperatureRead(),WiFi.localIP().toString().c_str());
   WiFiClientSecure c; c.setInsecure(); HTTPClient h;
   if(h.begin(c,url+"/status")){
     h.addHeader("X-Key",key);
@@ -180,10 +180,10 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=min(100.0f,h/(emptyCm-fullCm)*100);
     String g=groupId; g.replace("\"","");
     char j[860];
-    snprintf(j,sizeof j,"{\"d\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
       "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\"}}",
-      dist,h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str());
+      dist,temperatureRead(),h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str());
     server.send(200,"application/json",j);
   });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });

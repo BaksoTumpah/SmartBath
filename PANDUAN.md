@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 4, 20 Desember 2026)
+# Panduan SmartBath (versi 5, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -109,7 +109,11 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh |
 | Sensor bermasalah | Kabel TRIG/ECHO dan pembagi tegangan |
 
+## Suhu alat
+Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
+
 ## Riwayat perubahan
+- v5: suhu chip di dashboard dengan warna adaptif dan peringatan.
 - v1: panduan pertama.
 - v2: nama SmartBath, tombol unduh, hasil build masuk Releases.
 - v3 (uji): firmware sudah berhasil dibangun di GitHub Actions; APK belum diuji karena menunggu secret.
