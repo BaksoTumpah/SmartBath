@@ -18,7 +18,9 @@ jobs:
         with: { python-version: '3.11' }
       - run: pip install platformio esptool==4.8.1
       - name: Build
+        shell: bash
         run: |
+          exec > >(tee "$GITHUB_WORKSPACE/build.log") 2>&1
           pio run
           B=.pio/build/c3
           mkdir out
@@ -27,6 +29,12 @@ jobs:
             0x0 $B/bootloader.bin 0x8000 $B/partitions.bin \
             0xe000 $HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
             0x10000 $B/firmware.bin
+      - name: Simpan log
+        if: always()
+        run: |
+          sleep 2; mkdir /tmp/l
+          tail -n 120 build.log > /tmp/l/log.txt 2>/dev/null || echo "tidak ada log" > /tmp/l/log.txt
+          cd /tmp/l && git init -q -b buildlog-firmware && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm log && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:buildlog-firmware
       - uses: actions/upload-artifact@v4
         with: { name: firmware, path: out/ }
   apk:
@@ -39,9 +47,11 @@ jobs:
         with: { channel: stable }
       - run: pip install pillow
       - name: Build
+        shell: bash
         env:
           GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          exec > >(tee "$GITHUB_WORKSPACE/build.log") 2>&1
           test -n "$GS" || { echo "Secret GOOGLE_SERVICES_JSON belum dibuat"; exit 1; }
           echo "$GS" > app/google-services.json
           flutter create --org id.smartbak --project-name smartbak --platforms android build_app
@@ -52,6 +62,12 @@ jobs:
           flutter pub add firebase_core firebase_messaging webview_flutter shared_preferences
           flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk ../SmartBath.apk
+      - name: Simpan log
+        if: always()
+        run: |
+          sleep 2; mkdir /tmp/l
+          tail -n 120 build.log > /tmp/l/log.txt 2>/dev/null || echo "tidak ada log" > /tmp/l/log.txt
+          cd /tmp/l && git init -q -b buildlog-apk && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm log && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:buildlog-apk
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: SmartBath.apk }
   release:
