@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 5, 20 Desember 2026)
+# Panduan SmartBath (versi 6, 20 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -45,7 +45,7 @@ Buzzer aktif 3V 2 pin boleh disambung langsung: GPIO4 > resistor 100 ohm (boleh 
 1. Buka repo `BaksoTumpah/SmartBath` > **Settings > Secrets and variables > Actions > New repository secret**.
 2. Name `GOOGLE_SERVICES_JSON`, isi seluruh isi file dari 3.3. **Add secret**.
 3. Tab **Actions**: build berjalan otomatis setiap ada perubahan kode, atau jalankan manual lewat **build > Run workflow**. Tunggu centang hijau (belasan menit).
-4. Hasilnya ada di **Releases > Versi terbaru**: `SmartBath.apk`, `firmware-merged.bin` (pemasangan pertama), `firmware-ota.bin` (update).
+4. Hasilnya ada di **Releases > Versi terbaru**: `SmartBath.apk` (HP 64-bit, hampir semua HP; kalau gagal terpasang coba `SmartBath-arm32.apk`), `firmware-merged.bin` (pemasangan pertama), `firmware-ota.bin` (update).
 Repo ini publik: jangan pernah mengunggah private key, dan ganti PIN bawaan di bagian 8.
 
 ### 5b. Alamat smartbath.web.app (sekali saja)
@@ -113,6 +113,7 @@ Tekan **Simpan pengaturan**. Tombol "Unduh aplikasi" hanya muncul di halaman ala
 Dashboard menampilkan suhu chip ESP32-C3. Angka ini biasanya 10-30 derajat di atas suhu ruang. Warna teks berubah dari biru (dingin) ke merah (panas). Mulai 70 derajat teks merah dengan peringatan, dan 85 derajat peringatan "sangat panas". Itu tanda perlu ventilasi atau jarak dari modul step-up.
 
 ## Riwayat perubahan
+- v6: APK diperkecil (per jenis prosesor + obfuscate), dari sekitar 49 MB.
 - v5: suhu chip di dashboard dengan warna adaptif dan peringatan.
 - v1: panduan pertama.
 - v2: nama SmartBath, tombol unduh, hasil build masuk Releases.
