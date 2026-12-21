@@ -59,7 +59,7 @@ jobs:
           rm -rf build_app/test
           python3 app/setup.py
           cd build_app
-          flutter pub add firebase_core firebase_messaging webview_flutter shared_preferences
+          flutter pub add firebase_core firebase_messaging webview_flutter webview_flutter_android shared_preferences file_picker
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --obfuscate --split-debug-info=build/symbols
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../SmartBath.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../SmartBath-arm32.apk

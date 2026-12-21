@@ -1,8 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> main() async {
@@ -44,6 +47,15 @@ class _HomeState extends State<Home> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel('App', onMessageReceived: (m) => open(m.message == 'online'))
       ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) => web.runJavaScript(_js)));
+    // Unggah file (update firmware) dari halaman alat: buka pemilih file Android
+    final pf = web.platform;
+    if (pf is AndroidWebViewController) {
+      pf.setOnShowFileSelector((params) async {
+        final r = await FilePicker.platform.pickFiles();
+        final path = r?.files.single.path;
+        return path == null ? <String>[] : [File(path).uri.toString()];
+      });
+    }
     setup();
     SharedPreferences.getInstance().then((p) {
       ip.text = p.getString('ip') ?? ip.text;
@@ -92,6 +104,7 @@ class _HomeState extends State<Home> {
           ]),
           actions: [
             TextButton(onPressed: () => const MethodChannel('sb').invokeMethod('chan'), child: const Text('Suara notifikasi')),
+            TextButton(onPressed: () => const MethodChannel('sb').invokeMethod('url', 'http://${ip.text.trim()}/#pengaturan'), child: const Text('Update di browser')),
             TextButton(onPressed: () { Navigator.pop(c); open(useOnline); }, child: const Text('Selesai')),
           ],
         ),

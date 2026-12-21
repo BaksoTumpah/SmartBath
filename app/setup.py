@@ -28,7 +28,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "sb").setMethodCallHandler { _, result ->
+        MethodChannel(engine.dartExecutor.binaryMessenger, "sb").setMethodCallHandler { call, result ->
+            if (call.method == "url") {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
+                result.success(null)
+                return@setMethodCallHandler
+            }
             val i = if (Build.VERSION.SDK_INT >= 26)
                 Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, "bak_alarm2")
             else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

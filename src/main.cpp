@@ -8,6 +8,7 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <esp_sleep.h>
+#include <soc/gpio_reg.h>
 #include <algorithm>
 #include "page.h"
 
@@ -34,15 +35,17 @@ int sensWhy=0; uint32_t okCount=0, badCount=0;   // diagnosa sensor
 struct Ev { uint8_t t; uint32_t ms; };
 Ev evlog[20]; int evn=0;
 void catat(int bit){ pend|=(1<<bit); evAt[bit]=millis(); evlog[evn%20]={(uint8_t)bit,millis()}; evn++; }   // antrean kirim + riwayat
-float lvl=0, cand=0; int candN=0, fullN=0, resetN=0, nearN=0, emptyN=0; bool hadWater=false, errSent=false;
-const int NB=15;                        // jendela 3 detik untuk menyaring riak
-float buf[NB]; int n=0, idx=0;
+float avg=0; bool lvlInit=false;        // avg: rata-rata lambat untuk logika jeda dan air habis
+int emptyN=0; bool hadWater=false, errSent=false;
+volatile bool ackPress=false;
+const int V=12;                         // jendela pemungutan suara, sekitar 0,85 detik
+float rb[V]; int rbi=0, rbn=0;
 uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 
 // Ukur waktu pantulan dengan interupsi: akurat walau Wi-Fi atau tugas lain sedang sibuk
 volatile uint32_t eT0=0, eT1=0; volatile bool eRise=false, eDone=false;
 void IRAM_ATTR onEcho(){
-  if(digitalRead(ECHO)){ eT0=micros(); eRise=true; }
+  if((REG_READ(GPIO_IN_REG)>>ECHO)&1){ eT0=micros(); eRise=true; }
   else if(eRise){ eT1=micros(); eDone=true; }
 }
 long pingUs(bool &idleHigh){
@@ -67,36 +70,35 @@ void readSensor(){
   okCount++; sensWhy=0;
   tOk=millis(); sensorErr=false;
   if(errSent){ errSent=false; pend&=~8; }
-  buf[idx]=d; idx=(idx+1)%NB; if(n<NB) n++;
-  if(n<NB) return;
-  float s[NB]; memcpy(s,buf,sizeof s); std::sort(s,s+NB); float m=s[NB/2];
-  // Riak dan gelombang: ikuti perubahan wajar, lonjakan >3 cm harus bertahan 8 detik
-  if(lvl==0) lvl=m;
-  else if(fabs(m-lvl)<=3){ lvl=m; candN=0; }
-  else {
-    if(candN>0 && fabs(m-cand)<=2) candN++; else { cand=m; candN=1; }
-    if(candN>=40){ lvl=cand; candN=0; }
+  rb[rbi]=d; rbi=(rbi+1)%V; if(rbn<V) rbn++;
+  // Tampilan: median 5 sampel terakhir lalu dihaluskan ringan. Cepat dan tetap menolak lonjakan.
+  float t5[5]; int k=rbn<5?rbn:5;
+  for(int i=0;i<k;i++) t5[i]=rb[(rbi-1-i+V)%V];
+  std::sort(t5,t5+k); float med=t5[k/2];
+  if(!lvlInit){ dist=med; avg=med; lvlInit=true; }
+  else { dist+=0.5f*(med-dist); avg+=0.08f*(med-avg); }
+  if(rbn<V) return;
+  // Alarm: pemungutan suara 12 sampel terakhir. Kebal gelombang dan lonjakan sesaat, bereaksi <1 detik.
+  int below=0, above=0, nb=0, na=0;
+  for(int i=0;i<V;i++){
+    if(rb[i]<=fullCm) below++;
+    if(rb[i]>=resetCm) above++;
+    if(rb[i]<=nearCm) nb++;
+    if(rb[i]>=nearCm+3) na++;
   }
-  dist=lvl;
-  // Penuh harus bertahan 2 detik, siaga lagi 5 detik
-  if(!full){
-    if(lvl<=fullCm){ if(++fullN>=10){ full=true; waPending=true; catat(1); pend&=~1; fullN=0; } } else fullN=0;
-  } else {
-    if(lvl>=resetCm){ if(++resetN>=25){ full=false; waPending=false; pend&=~2; resetN=0; } } else resetN=0;
-  }
-  // Hampir penuh
-  if(!nearSent){
-    if(lvl<=nearCm){ if(++nearN>=10){ nearSent=true; nearN=0; if(!full) catat(0); } } else nearN=0;
-  } else if(lvl>=nearCm+3){ nearSent=false; pend&=~1; }
-  // Air habis: pernah ada air >12 cm, lalu tinggi <=3 cm selama 10 detik
-  float hgt=emptyCm-lvl;
+  if(!full){ if(below>=7){ full=true; waPending=true; catat(1); pend&=~1; } }
+  else if(above>=10){ full=false; waPending=false; pend&=~2; }
+  if(!nearSent){ if(nb>=7){ nearSent=true; if(!full) catat(0); } }
+  else if(na>=10){ nearSent=false; pend&=~1; }
+  // Air habis: pernah ada air lebih dari 12 cm, lalu tinggi 3 cm atau kurang selama 10 detik
+  float hgt=emptyCm-avg;
   if(hgt>12){ hadWater=true; emptyN=0; }
-  else if(hadWater && hgt<=3){ if(++emptyN>=50){ catat(2); hadWater=false; emptyN=0; } }
+  else if(hadWater && hgt<=3){ if(++emptyN>=140){ catat(2); hadWater=false; emptyN=0; } }
   else emptyN=0;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
   else if(!buzOn){
-    if(dist>refDist) refDist=dist;        // ikuti titik air terendah
-    else if(refDist-dist>=riseCm) buzOn=true;  // naik lagi: bunyi
+    if(avg>refDist) refDist=avg;          // ikuti titik air terendah
+    else if(refDist-avg>=riseCm) buzOn=true;   // naik lagi: bunyi
   }
 }
 
@@ -139,13 +141,14 @@ void wsTask(void*){
       ws.loop();
       if(wsUp){
         uint32_t now=millis();
-        uint32_t gap = viewers>0 ? 1000 : (full ? 3000 : 10000);   // dipantau: tiap 1 detik
-        if(wsForce || now-lastSend>=gap || (fabs(dist-lastD)>=0.3 && now-lastSend>=500)){
+        uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
+        if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
           char j[280];
           snprintf(j,sizeof j,"{\"s\":{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
             dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
+        if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
         // peristiwa: ulangi tiap 20 detik sampai dikonfirmasi, menyerah setelah 3 kali atau 10 menit
         static const int order[]={1,0,2,3,4};
         for(int a=0;a<5;a++){
@@ -217,7 +220,7 @@ bool asleep(){
   return manualEnd || (w && !woke);
 }
 void press(){
-  if(full && buzOn){ buzOn=false; refDist=dist; }
+  if(full && buzOn){ buzOn=false; refDist=avg; }
   else if(asleep() && !full){ manualEnd=0; woke=inWindow(); chirp=millis(); }
   else chirp=millis();                    // bip pendek untuk tes
 }
@@ -390,11 +393,11 @@ void setup(){
 void loop(){
   uint32_t now=millis();
   wm.process();
-  if(remotePause){ remotePause=false; press(); }   // jeda jarak jauh = sama dengan tombol fisik
+  if(remotePause){ remotePause=false; press(); ackPress=true; }   // jeda jarak jauh = sama dengan tombol fisik
   button();
-  if(now-tSense>=200){ tSense=now; readSensor(); }
+  if(now-tSense>=70){ tSense=now; readSensor(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
-  if(asleep() && !full && !Update.isRunning() && (manualEnd || (now>120000 && n>=5))){
+  if(asleep() && !full && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
     delay(80);                         // selesaikan bip
     lastD=dist; moving=false; goSleep(true);
   }

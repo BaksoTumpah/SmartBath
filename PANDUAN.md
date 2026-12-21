@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 12, 21 Desember 2026)
+# Panduan SmartBath (versi 13, 21 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -102,7 +102,11 @@ Tekan **Simpan pengaturan**. Setiap menyimpan, PIN sekarang harus diisi. Menggan
 - [ ] Matikan router: buzzer dan tombol tetap normal.
 
 ## Cara kerja online
-Alat dan semua yang memantau tersambung ke server lewat satu koneksi terus-menerus (WebSocket), jadi data didorong seketika: alat mengirim tiap 1 detik saat ada yang memantau, tiap 10 detik saat tidak ada. Jatah gratis Cloudflare hampir tidak terpakai oleh pola ini; tetap cek pemakaian di dashboard Cloudflare sesekali. Server juga menjaga alat: jika tidak ada data lebih dari 5 menit (bukan saat tidur yang disengaja) kamu mendapat notifikasi "server atau alat bermasalah".
+Alat dan semua yang memantau tersambung ke server lewat satu koneksi terus-menerus (WebSocket), jadi data didorong seketika: alat mengirim tiap 0,5 detik saat ada yang memantau, tiap 10 detik saat tidak ada. Jatah gratis Cloudflare hampir tidak terpakai oleh pola ini; tetap cek pemakaian di dashboard Cloudflare sesekali. Server juga menjaga alat: jika tidak ada data lebih dari 5 menit (bukan saat tidur yang disengaja) kamu mendapat notifikasi "server atau alat bermasalah".
+
+## Kecepatan dan kestabilan pembacaan
+Sensor diukur sekitar 14 kali per detik. Alarm memakai pemungutan suara dari 12 pengukuran terakhir (sekitar 0,85 detik): buzzer menyala kurang dari 1 detik setelah air atau benda mencapai batas penuh, dan baru dianggap turun setelah hampir semua pengukuran di atas batas siaga. Gelombang dan riak yang hanya sesekali melewati batas tidak membunyikan alarm. Gelombang yang rata-ratanya melewati batas penuh tetap dianggap penuh.
+Batas kemampuan: jika aliran keran jatuh terus-menerus di jalur sensor (lebih dari separuh waktu), sensor membaca aliran itu dan alarm palsu bisa muncul. Geser sensor sedikit dari jalur air.
 
 ## Notifikasi di HP
 | Kejadian | Syarat | Suara |
@@ -119,7 +123,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 
 ## 11. Update berikutnya
 1. Kode baru dari chat dikirim ke repo, dan build berjalan otomatis. Server ikut diperbarui sendiri.
-2. Firmware: gerigi > Update firmware > pilih `firmware-ota.bin`. Pengaturan tetap tersimpan.
+2. Firmware: gerigi > Update firmware > pilih `firmware-ota.bin`. Pengaturan tetap tersimpan. Di aplikasi, pemilih file Android akan terbuka. Jika tetap tidak bisa, tekan tombol rantai > **Update di browser** (membuka Chrome).
 3. APK: unduh dari Releases atau tombol unduh di halaman alat. Jika ditolak, hapus aplikasi lama dulu.
 
 ## 12. Jika bermasalah
@@ -131,8 +135,9 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | Online "Alat offline" | Alat mati atau tidur, URL Worker/Kunci alat di Pengaturan salah, atau internet rumah mati |
 | Sensor bermasalah | Pengaturan > Uji sensor sekarang, ikuti petunjuk yang muncul |
 | Notifikasi senyap atau tidak muncul | Bagian 9 langkah 4 dan 5; lalu lonceng > Kirim notifikasi tes dan baca pesan hasilnya |
-| OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh |
+| OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update di browser** |
 
 ## Riwayat perubahan
+- v13: pembacaan sensor realtime (reaksi kurang dari 1 detik) dan tahan gelombang, upload firmware dari aplikasi bisa, konfirmasi "alat menerima perintah" di halaman online.
 - v12: server realtime memakai WebSocket (tanpa D1 dan tanpa menempel kode), server dipasang otomatis dari GitHub, jeda jarak jauh memberi bip tes, diagnosa sensor, pembacaan sensor dengan interupsi, tombol suara notifikasi di aplikasi.
 - v11 dan sebelumnya: lihat riwayat commit.
