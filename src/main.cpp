@@ -4,6 +4,7 @@
 #include <WiFiManager.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <WebSocketsClient.h>
 #include <Preferences.h>
 #include <Update.h>
 #include <esp_sleep.h>
@@ -28,23 +29,42 @@ String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBat
 float nearCm=25; bool nearSent=false;
 volatile uint8_t pend=0;               // bit0 hampir penuh, bit1 penuh, bit2 habis, bit3 sensor
 long sleepSecs=0;                       // dikirim ke server sebelum tidur panjang
+uint32_t evAt[5]={0};
+int sensWhy=0; uint32_t okCount=0, badCount=0;   // diagnosa sensor
 struct Ev { uint8_t t; uint32_t ms; };
 Ev evlog[20]; int evn=0;
-void catat(int bit){ pend|=(1<<bit); evlog[evn%20]={(uint8_t)bit,millis()}; evn++; }   // antrean kirim + riwayat
+void catat(int bit){ pend|=(1<<bit); evAt[bit]=millis(); evlog[evn%20]={(uint8_t)bit,millis()}; evn++; }   // antrean kirim + riwayat
 float lvl=0, cand=0; int candN=0, fullN=0, resetN=0, nearN=0, emptyN=0; bool hadWater=false, errSent=false;
 const int NB=15;                        // jendela 3 detik untuk menyaring riak
 float buf[NB]; int n=0, idx=0;
 uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 
-void readSensor(){
+// Ukur waktu pantulan dengan interupsi: akurat walau Wi-Fi atau tugas lain sedang sibuk
+volatile uint32_t eT0=0, eT1=0; volatile bool eRise=false, eDone=false;
+void IRAM_ATTR onEcho(){
+  if(digitalRead(ECHO)){ eT0=micros(); eRise=true; }
+  else if(eRise){ eT1=micros(); eDone=true; }
+}
+long pingUs(bool &idleHigh){
+  idleHigh=digitalRead(ECHO);
+  eRise=false; eDone=false;
   digitalWrite(TRIG,LOW); delayMicroseconds(3);
   digitalWrite(TRIG,HIGH); delayMicroseconds(10); digitalWrite(TRIG,LOW);
-  float d=pulseIn(ECHO,HIGH,25000)*0.01715f;
+  uint32_t t=millis();
+  while(!eDone && millis()-t<30) delay(1);
+  return eDone ? (long)(eT1-eT0) : 0;
+}
+void readSensor(){
+  bool ih; long us=pingUs(ih);
+  if(us==0){ delay(40); us=pingUs(ih); }        // coba sekali lagi
+  float d=us*0.01715f;
   if(d<2 || d>400){
+    sensWhy = ih ? 1 : (us==0 ? 2 : 3); badCount++;
     sensorErr=millis()-tOk>3000;
     if(sensorErr && !errSent){ errSent=true; catat(3); }
     return;
   }
+  okCount++; sensWhy=0;
   tOk=millis(); sensorErr=false;
   if(errSent){ errSent=false; pend&=~8; }
   buf[idx]=d; idx=(idx+1)%NB; if(n<NB) n++;
@@ -81,49 +101,71 @@ void readSensor(){
 }
 
 // Task terpisah agar pengiriman WA tidak menahan alarm dan tombol
-void sendPush(){
-  static uint32_t last=0;
-  if(!pend || WiFi.status()!=WL_CONNECTED || !url.length() || millis()-last<3000) return;
-  last=millis();
-  static const char* ev[]={"near","full","empty","sensor","test"};
-  static const int order[]={1,0,2,3,4};     // penuh didahulukan
-  int i=-1; for(int k=0;k<5;k++) if(pend&(1<<order[k])){ i=order[k]; break; }
-  if(i<0) return;
-  WiFiClientSecure c; c.setInsecure(); HTTPClient h; h.setTimeout(5000);
-  if(h.begin(c,url)){
-    h.addHeader("X-Key",key);
-    if(h.POST(ev[i])==200) pend&=~(1<<i);
-    h.end();
+// ---- Koneksi realtime ke server (WebSocket): status keluar, perintah dan konfirmasi masuk
+WebSocketsClient ws;
+volatile bool wsUp=false, wsForce=false;
+volatile int viewers=0;                  // jumlah penonton online (dari server)
+uint32_t evSent[5]={0}; uint8_t evTries[5]={0};
+static const char* EVN[]={"near","full","empty","sensor","test"};
+String wsHdr;
+
+void onWs(WStype_t t, uint8_t* p, size_t n){
+  if(t==WStype_CONNECTED){ wsUp=true; ws.sendTXT("{\"hi\":1}"); }
+  else if(t==WStype_DISCONNECTED){ wsUp=false; viewers=0; }
+  else if(t==WStype_TEXT){
+    String s((const char*)p,n);
+    if(s.indexOf("\"c\":\"pause\"")>=0) remotePause=true;
+    int i=s.indexOf("\"v\":"); if(i>=0) viewers=s.substring(i+4).toInt();
+    i=s.indexOf("\"ack\":\"");
+    if(i>=0){
+      String e=s.substring(i+7,s.indexOf('"',i+7));
+      for(int k=0;k<5;k++) if(e==EVN[k]){ pend&=~(1<<k); evTries[k]=0; }
+    }
   }
 }
-volatile uint32_t fastUntil=0;           // server memberi tahu bila ada yang sedang memantau
-void sendStatus(bool force=false){
-  static uint32_t last=0;
-  bool fast = fastUntil && millis()<fastUntil;
-  uint32_t gap = fast ? 1500 : (full ? 3000 : 15000);   // dipantau: cepat; tidak: hemat panas dan kuota
-  if(WiFi.status()!=WL_CONNECTED || !url.length() || (!force && millis()-last<gap)) return;
-  last=millis();
-  char j[240];
-  snprintf(j,sizeof j,"{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}",
-    dist,emptyCm,fullCm,full,buzOn,sensorErr,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
-  static WiFiClientSecure c; static bool ready=false;   // koneksi dipakai ulang: cepat dan tidak panas
-  if(!ready){ c.setInsecure(); ready=true; }
-  HTTPClient h; h.setReuse(true); h.setTimeout(4000);
-  if(h.begin(c,url+"/status")){
-    h.addHeader("X-Key",key);
-    int code=h.POST(j);
-    if(code==200){
-      String r=h.getString();
-      if(r.indexOf("pause")>=0) remotePause=true;
-      fastUntil = r.indexOf("fast")>=0 ? millis()+45000 : 0;
-    } else c.stop();
-    h.end();
+
+void wsTask(void*){
+  bool started=false; uint32_t lastSend=0; float lastD=-999;
+  for(;;){
+    if(!started && WiFi.status()==WL_CONNECTED && url.length() && key.length()){
+      String host=url; host.replace("https://",""); host.replace("http://","");
+      int sl=host.indexOf('/'); if(sl>0) host=host.substring(0,sl);
+      wsHdr="X-Key: "+key; ws.setExtraHeaders(wsHdr.c_str());
+      ws.beginSSL(host,443,String("/ws?role=dev"),String(""),String(""));
+      ws.onEvent(onWs); ws.setReconnectInterval(5000); ws.enableHeartbeat(20000,8000,2);
+      started=true;
+    }
+    if(started){
+      ws.loop();
+      if(wsUp){
+        uint32_t now=millis();
+        uint32_t gap = viewers>0 ? 1000 : (full ? 3000 : 10000);   // dipantau: tiap 1 detik
+        if(wsForce || now-lastSend>=gap || (fabs(dist-lastD)>=0.3 && now-lastSend>=500)){
+          char j[280];
+          snprintf(j,sizeof j,"{\"s\":{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
+            dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
+        }
+        // peristiwa: ulangi tiap 20 detik sampai dikonfirmasi, menyerah setelah 3 kali atau 10 menit
+        static const int order[]={1,0,2,3,4};
+        for(int a=0;a<5;a++){
+          int k=order[a];
+          if(!(pend&(1<<k))) continue;
+          if(evTries[k]>=3 || now-evAt[k]>600000UL){ pend&=~(1<<k); evTries[k]=0; continue; }
+          if(evTries[k]==0 || now-evSent[k]>=20000){
+            String m="{\"ev\":\""+String(EVN[k])+"\"}";
+            if(ws.sendTXT(m)){ evSent[k]=now; evTries[k]++; }
+            break;
+          }
+        }
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
 }
+
 void waTask(void*){
   for(;;){
-    sendStatus();
-    sendPush();                           // tidak bergantung pada WhatsApp
     static uint32_t lw=0;
     if(waPending && millis()-lw>2000 && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){ lw=millis();
       WiFiClientSecure c; c.setInsecure();
@@ -200,9 +242,7 @@ void button(){
 float measure(){
   float s[9]; int k=0;
   for(int i=0;i<9;i++){
-    digitalWrite(TRIG,LOW); delayMicroseconds(3);
-    digitalWrite(TRIG,HIGH); delayMicroseconds(10); digitalWrite(TRIG,LOW);
-    float d=pulseIn(ECHO,HIGH,25000)*0.01715f;
+    bool ih; float d=pingUs(ih)*0.01715f;
     if(d>=2 && d<=400) s[k++]=d;
     delay(60);
   }
@@ -217,7 +257,7 @@ void goSleep(bool announce=false){
   else { struct tm t; if(getLocalTime(&t,0)){
     int left=((s2-(t.tm_hour*60+t.tm_min)+1440)%1440)*60-t.tm_sec;
     if(left>0){ total=left; sec=min<uint32_t>(sec,left); } } }
-  if(announce && total>0 && WiFi.status()==WL_CONNECTED && url.length()){ sleepSecs=total; sendStatus(true); }  // beri tahu server: tidur sengaja
+  if(announce && total>0 && wsUp){ sleepSecs=total; wsForce=true; for(int i=0;i<40 && wsForce;i++) delay(50); delay(300); }  // beri tahu server: tidur sengaja
   while(digitalRead(BTN)==LOW) delay(10);
   esp_sleep_enable_timer_wakeup(sec*1000000ULL);
   esp_deep_sleep_enable_gpio_wakeup(1ULL<<BTN,ESP_GPIO_WAKEUP_GPIO_LOW);
@@ -230,10 +270,15 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=min(100.0f,h/(emptyCm-fullCm)*100);
     String g=groupId; g.replace("\"","");
     char j[860];
-    snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
       "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d}}",
-      dist,chipT(),h,p,full,buzOn,sensorErr,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive);
+      dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive);
+    server.send(200,"application/json",j);
+  });
+  server.on("/api/diag",[]{
+    bool ih; long us=pingUs(ih); char j[160];
+    snprintf(j,sizeof j,"{\"idle\":%d,\"us\":%ld,\"cm\":%.1f,\"ok\":%lu,\"bad\":%lu,\"why\":%d}",ih,us,us*0.01715f,(unsigned long)okCount,(unsigned long)badCount,sensWhy);
     server.send(200,"application/json",j);
   });
   server.on("/api/events",[]{
@@ -280,8 +325,10 @@ void routes(){
     if(nb!=passive){ pref.putBool("bz",nb); needRestart=true; }
     String np=server.arg("newpin");
     if(np.length()>=4 && np.length()<=8){ pinCode=np; pref.putString("pin",np); }
+    String oldUrl=url, oldKey=key;
     url=server.arg("url"); if(url.endsWith("/")) url.remove(url.length()-1); url.replace("\"",""); pref.putString("url",url);
     if(server.arg("key").length()){ key=server.arg("key"); pref.putString("key",key); }
+    if(url!=oldUrl || key!=oldKey) needRestart=true;
     float nr=server.arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
     apkUrl=server.arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
     groupId=server.arg("group"); pref.putString("gr",groupId);
@@ -300,6 +347,7 @@ void routes(){
 void setup(){
   setCpuFrequencyMhz(80);              // hemat daya, lebih dingin
   pinMode(TRIG,OUTPUT); pinMode(ECHO,INPUT); pinMode(BUZ,OUTPUT); pinMode(LED,OUTPUT);
+  attachInterrupt(digitalPinToInterrupt(ECHO),onEcho,CHANGE);
   pinMode(BTN,INPUT_PULLUP);
   pref.begin("tub");
   emptyCm=pref.getFloat("e",63); fullCm=pref.getFloat("f",20); resetCm=pref.getFloat("r",25);
@@ -335,13 +383,14 @@ void setup(){
   WiFi.setSleep(true);                 // modem sleep
   setClock();
   routes();
-  xTaskCreate(waTask,"wa",8192,NULL,1,NULL);
+  xTaskCreate(waTask,"wa",12288,NULL,1,NULL);
+  xTaskCreate(wsTask,"ws",12288,NULL,1,NULL);
 }
 
 void loop(){
   uint32_t now=millis();
   wm.process();
-  if(remotePause){ remotePause=false; if(full && buzOn){ buzOn=false; refDist=dist; } }
+  if(remotePause){ remotePause=false; press(); }   // jeda jarak jauh = sama dengan tombol fisik
   button();
   if(now-tSense>=200){ tSense=now; readSensor(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka

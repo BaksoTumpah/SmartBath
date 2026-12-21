@@ -90,7 +90,10 @@ class _HomeState extends State<Home> {
             TextField(controller: ip, onChanged: (v) => save('ip', v), decoration: const InputDecoration(labelText: 'IP lokal')),
             TextField(controller: online, onChanged: (v) => save('online', v), decoration: const InputDecoration(labelText: 'https://….workers.dev')),
           ]),
-          actions: [TextButton(onPressed: () { Navigator.pop(c); open(useOnline); }, child: const Text('Selesai'))],
+          actions: [
+            TextButton(onPressed: () => const MethodChannel('sb').invokeMethod('chan'), child: const Text('Suara notifikasi')),
+            TextButton(onPressed: () { Navigator.pop(c); open(useOnline); }, child: const Text('Selesai')),
+          ],
         ),
       );
 

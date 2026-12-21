@@ -19,9 +19,23 @@ import android.app.*
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.*
+import android.content.Intent
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "sb").setMethodCallHandler { _, result ->
+            val i = if (Build.VERSION.SDK_INT >= 26)
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, "bak_alarm2")
+            else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            i.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            startActivity(i); result.success(null)
+        }
+    }
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         if (Build.VERSION.SDK_INT >= 26) {

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['PANDUAN.md', 'README.md', 'hardware/**', 'icons/**', 'worker/**']
+    paths-ignore: ['PANDUAN.md', 'README.md', 'hardware/**', 'icons/**']
 concurrency:
   group: build
   cancel-in-progress: true
@@ -105,3 +105,23 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: ${{ steps.p.outputs.id }}
+  worker:
+    runs-on: ubuntu-latest
+    env:
+      CF: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        if: env.CF != ''
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          secrets: |
+            KEY
+            VIEW
+            SA
+        env:
+          KEY: ${{ secrets.WORKER_KEY }}
+          VIEW: ${{ secrets.WORKER_VIEW }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
