@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 13, 21 Desember 2026)
+# Panduan SmartBath (versi 14, 22 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -59,7 +59,7 @@ Repo ini publik: jangan pernah mengunggah file private key sebagai file, dan gan
 ### 5b. Alamat smartbath.web.app (opsional)
 1. Firebase Console > **Build > Hosting > Get started** (lewati langkah perintah komputer) > **Add another site** > ID `smartbath`. Jika sudah dipakai orang lain, pilih nama lain dan ubah `"site"` di `firebase.json`.
 2. console.cloud.google.com > proyek yang sama > **IAM & Admin > IAM** > akun `firebase-adminsdk-…` > pensil > **Add another role** > `Firebase Hosting Admin` > Save.
-3. Jalankan ulang build. Buka `smartbath.web.app`, isi **alamat server** (alamat workers.dev) dan **sandi memantau** (WORKER_VIEW). Tersimpan di browser.
+3. Jalankan ulang build. Buka alamat situsmu (misalnya `bathpintar.web.app`). Alamat server (workers.dev) dan **sandi memantau** (WORKER_VIEW, bukan kunci alat) bisa diisi kapan saja lewat **ikon gerigi** di pojok kanan atas, dan tersimpan di browser. Kunci alat (WORKER_KEY) hanya dipakai ESP32 di Pengaturan alat.
 
 ## 6. Pasang firmware pertama (pakai kabel)
 File `firmware-merged.bin`, alamat `0x0`, chip ESP32-C3.
@@ -70,7 +70,7 @@ Jika tidak terdeteksi, tahan tombol BOOT sambil mencolok. File ini menghapus pen
 ## 7. Sambungkan Wi-Fi rumah
 1. HP sambung ke Wi-Fi `SmartBathtub-Setup`.
 2. Buka `192.168.4.1`, pilih Wi-Fi rumah (2,4 GHz), isi password, simpan. Di sini hanya ada pengaturan Wi-Fi.
-3. Cari IP alat di daftar perangkat router, atau coba `bathtub.local`. Kunci IP itu di router (DHCP reservation).
+3. Alat otomatis meminta IP tetap `192.168.1.100` setelah tersambung, tanpa perlu mengunci IP di router. Bisa diubah di Pengaturan > Jaringan (kosongkan untuk IP otomatis). Syarat: router memakai jaringan 192.168.1.x dan IP itu belum dipakai perangkat lain. Jika tidak cocok, alat tetap memakai IP otomatis; lihat IP-nya di daftar perangkat router atau coba `bathtub.local`.
 
 ## 8. Pengaturan (tombol gerigi di halaman alat)
 | Kolom | Isi |
@@ -138,6 +138,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update di browser** |
 
 ## Riwayat perubahan
+- v14: IP tetap otomatis 192.168.1.100 tanpa pengaturan router, ikon gerigi di halaman online untuk alamat server dan sandi, alamat server bawaan web.app disimpan di tools/server.txt.
 - v13: pembacaan sensor realtime (reaksi kurang dari 1 detik) dan tahan gelombang, upload firmware dari aplikasi bisa, konfirmasi "alat menerima perintah" di halaman online.
 - v12: server realtime memakai WebSocket (tanpa D1 dan tanpa menempel kode), server dipasang otomatis dari GitHub, jeda jarak jauh memberi bip tes, diagnosa sensor, pembacaan sensor dengan interupsi, tombol suara notifikasi di aplikasi.
 - v11 dan sebelumnya: lihat riwayat commit.

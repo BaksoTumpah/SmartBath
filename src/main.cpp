@@ -18,7 +18,8 @@ volatile bool remotePause=false;
 
 WebServer server(80);
 float chipT(){ float t=temperatureRead(); return isfinite(t) ? t : -999; }
-bool passive=false;   // false = buzzer aktif, true = buzzer pasif (sirene)
+bool passive=false;
+String sip="192.168.1.100";     // IP tetap yang diminta alat (kosong = otomatis)   // false = buzzer aktif, true = buzzer pasif (sirene)
 WiFiManager wm;
 Preferences pref;
 float riseCm=2, refDist=0;
@@ -275,8 +276,8 @@ void routes(){
     char j[860];
     snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d}}",
-      dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive);
+      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\"}}",
+      dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str());
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{
@@ -319,6 +320,8 @@ void routes(){
     if(server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
     float e=server.arg("empty").toFloat(), f=server.arg("full").toFloat(), r=server.arg("reset").toFloat();
     if(f<3 || r<=f || e<=r || e>400){ server.send(400,"text/plain","Urutan harus: penuh < reset < kosong."); return; }
+    String nsip=server.arg("sip"); nsip.trim();
+    { IPAddress t; if(nsip.length() && !t.fromString(nsip)){ server.send(400,"text/plain","IP tetap tidak valid. Contoh: 192.168.1.100"); return; } }
     emptyCm=e; fullCm=f; resetCm=r;
     pref.putFloat("e",e); pref.putFloat("f",f); pref.putFloat("r",r);
     float up=server.arg("rise").toFloat();
@@ -326,6 +329,7 @@ void routes(){
     if(server.arg("token").length()){ token=server.arg("token"); pref.putString("tk",token); }
     bool needRestart=false, nb=server.arg("bz")=="1";
     if(nb!=passive){ pref.putBool("bz",nb); needRestart=true; }
+    if(nsip!=sip){ sip=nsip; pref.putString("sip",sip); needRestart=true; }
     String np=server.arg("newpin");
     if(np.length()>=4 && np.length()<=8){ pinCode=np; pref.putString("pin",np); }
     String oldUrl=url, oldKey=key;
@@ -347,6 +351,25 @@ void routes(){
   });
 }
 
+// IP tetap tanpa pengaturan router: tersambung dulu secara otomatis, lalu minta IP yang diinginkan
+// jika satu jaringan dengan router. Gagal atau beda jaringan: tetap memakai IP otomatis.
+void ipManager(){
+  static int st=0; static uint32_t t0=0; static IPAddress want;
+  if(!sip.length() || st>=3) return;
+  bool up=WiFi.status()==WL_CONNECTED;
+  if(st==0 && up){
+    if(!want.fromString(sip)){ st=3; return; }
+    if(WiFi.localIP()==want){ st=2; return; }
+    IPAddress gw=WiFi.gatewayIP(), mk=WiFi.subnetMask();
+    if(((uint32_t)want & (uint32_t)mk) != ((uint32_t)gw & (uint32_t)mk)){ st=3; return; }   // beda jaringan
+    WiFi.config(want, gw, mk, gw, IPAddress(8,8,8,8));
+    WiFi.reconnect(); st=1; t0=millis();
+  } else if(st==1){
+    if(up && WiFi.localIP()==want){ MDNS.end(); MDNS.begin("bathtub"); st=2; }
+    else if(millis()-t0>15000){ WiFi.config(IPAddress(),IPAddress(),IPAddress()); WiFi.reconnect(); st=3; }   // gagal: kembali otomatis
+  }
+}
+
 void setup(){
   setCpuFrequencyMhz(80);              // hemat daya, lebih dingin
   pinMode(TRIG,OUTPUT); pinMode(ECHO,INPUT); pinMode(BUZ,OUTPUT); pinMode(LED,OUTPUT);
@@ -358,7 +381,7 @@ void setup(){
   schOn=pref.getBool("sc",false); s1=pref.getInt("s1",1320); s2=pref.getInt("s2",300);
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
-  holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
+  sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
@@ -393,6 +416,7 @@ void setup(){
 void loop(){
   uint32_t now=millis();
   wm.process();
+  ipManager();
   if(remotePause){ remotePause=false; press(); ackPress=true; }   // jeda jarak jauh = sama dengan tombol fisik
   button();
   if(now-tSense>=70){ tSense=now; readSensor(); }
