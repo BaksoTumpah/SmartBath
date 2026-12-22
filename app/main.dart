@@ -51,9 +51,16 @@ class _HomeState extends State<Home> {
     final pf = web.platform;
     if (pf is AndroidWebViewController) {
       pf.setOnShowFileSelector((params) async {
-        final r = await FilePicker.platform.pickFiles();
-        final path = r?.files.single.path;
-        return path == null ? <String>[] : [File(path).uri.toString()];
+        final f = await FilePicker.pickFile();
+        if (f == null) return <String>[];
+        var path = f.path;
+        if (path == null) {
+          // tanpa alamat lokal: salin ke berkas sementara agar bisa dibaca halaman
+          final tmp = File('${Directory.systemTemp.path}/${f.name}');
+          await tmp.writeAsBytes(await f.readAsBytes());
+          path = tmp.path;
+        }
+        return [File(path).uri.toString()];
       });
     }
     setup();
