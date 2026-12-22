@@ -51,7 +51,7 @@ fieldset{border:2px solid var(--ink);border-radius:4px;margin:0 0 14px;padding:1
 <section id="nt" hidden><h2>Notifikasi</h2><div id="evl" class="box"></div><button id="tes" class="alt">Kirim notifikasi tes</button><p id="tmsg"></p><button class="alt" onclick="location.hash=''">Kembali</button></section>
 </main><script>
 const $=i=>document.getElementById(i);
-const ON=!!document.querySelector('meta[name=online]'),BASE=localStorage.w||'',VH=()=>({'X-View':localStorage.k||''});
+const ON=!!document.querySelector('meta[name=online]'),BASE=localStorage.w||'https://smartbath.abantuan35.workers.dev',VH=()=>({'X-View':localStorage.k||''});
 let DE=63,DF=20,DR=25;
 let wave=a=>{let p='M0 0';for(let x=0;x<560;x+=80)p+=`q20 ${-a} 40 0t40 0`;return p+'V220H0Z'};
 $('w1').setAttribute('d',wave(7));$('w2').setAttribute('d',wave(-10));
