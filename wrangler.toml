@@ -9,3 +9,4 @@ class_name = "Hub"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Hub"]
+# build ulang 2026-12-22 13:00 UTC
