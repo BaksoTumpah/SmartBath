@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 15.0, 23 Desember 2026)
+# Panduan SmartBath (versi 15.1, 23 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -148,6 +148,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v15.1: penanda "Sedang mengisi" dari naiknya tinggi air. Muncul sekitar 30 detik setelah keran dibuka. Aliran sangat kecil (naik di bawah 1,6 cm per menit) tidak terbaca. Pasang firmware baru lewat Update firmware.
 - v15.0: tampilan baru, skema buzzer 12V dengan 2N2222 dan dioda, rilis otomatis ke ApkSwift.
 - v14: IP tetap otomatis 192.168.1.100 tanpa pengaturan router, ikon gerigi di halaman online untuk alamat server dan sandi, alamat server bawaan web.app disimpan di tools/server.txt.
 - v13: pembacaan sensor realtime (reaksi kurang dari 1 detik) dan tahan gelombang, upload firmware dari aplikasi bisa, konfirmasi "alat menerima perintah" di halaman online.

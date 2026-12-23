@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 15.1
+- Penanda "Sedang mengisi" atau "Tidak mengisi" tanpa sensor tambahan (perlu update firmware)
+
 ## 15.0
 - Tampilan baru: bak keramik dengan penggaris ukur, gayung mengapung, angka tinggi air besar
 - Halaman pengaturan, notifikasi, dan koneksi dirapikan, mode terang dan gelap

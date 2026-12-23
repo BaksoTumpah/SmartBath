@@ -103,6 +103,23 @@ void readSensor(){
   }
 }
 
+// Penanda "sedang mengisi" dari naiknya tinggi air (tanpa sensor tambahan). Dicatat tiap 5 detik, jendela 30 detik.
+// Mulai: naik >= 0,8 cm dan naik di sedikitnya 4 dari 6 selang (lonjakan sekali, mis. orang masuk bak, diabaikan).
+// Berhenti: 15 detik terakhir naik kurang dari 0,2 cm.
+bool filling=false;
+void cekIsi(){
+  static float r[7]; static int n=0; static uint32_t t=0;
+  if(millis()-t<5000) return;
+  t=millis();
+  if(!lvlInit || sensorErr){ n=0; filling=false; return; }
+  if(n==7){ for(int i=0;i<6;i++) r[i]=r[i+1]; n=6; }
+  r[n++]=emptyCm-avg;
+  if(n<7) return;
+  int up=0; for(int i=1;i<7;i++) if(r[i]-r[i-1]>0.05f) up++;
+  if(!filling) filling = up>=4 && r[6]-r[0]>=0.8f;
+  else if(r[6]-r[3]<0.2f) filling=false;
+}
+
 // Task terpisah agar pengiriman WA tidak menahan alarm dan tombol
 // ---- Koneksi realtime ke server (WebSocket): status keluar, perintah dan konfirmasi masuk
 WebSocketsClient ws;
@@ -145,8 +162,8 @@ void wsTask(void*){
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
           char j[280];
-          snprintf(j,sizeof j,"{\"s\":{\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
-            dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          snprintf(j,sizeof j,"{\"s\":{\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
+            filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -274,10 +291,10 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=min(100.0f,h/(emptyCm-fullCm)*100);
     String g=groupId; g.replace("\"","");
     char j[860];
-    snprintf(j,sizeof j,"{\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
       "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\"}}",
-      dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str());
+      filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str());
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{
@@ -419,7 +436,7 @@ void loop(){
   ipManager();
   if(remotePause){ remotePause=false; press(); ackPress=true; }   // jeda jarak jauh = sama dengan tombol fisik
   button();
-  if(now-tSense>=70){ tSense=now; readSensor(); }
+  if(now-tSense>=70){ tSense=now; readSensor(); cekIsi(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
   if(asleep() && !full && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
     delay(80);                         // selesaikan bip
