@@ -43,6 +43,11 @@ const int V=12;                         // jendela pemungutan suara, sekitar 0,8
 float rb[V]; int rbi=0, rbn=0;
 uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 
+// Alarm tambahan (semua bisa diatur di Pengaturan; 0 = mati)
+int ringSec=60, snzMin=2, nearSec=10;   // lama bunyi, jeda snooze, jarak bip "hampir penuh"
+float emgCm=1;                          // naik sekian cm di atas batas penuh = darurat
+bool emergency=false, snoozed=false, nearMute=false;
+
 // Ukur waktu pantulan dengan interupsi: akurat walau Wi-Fi atau tugas lain sedang sibuk
 volatile uint32_t eT0=0, eT1=0; volatile bool eRise=false, eDone=false;
 void IRAM_ATTR onEcho(){
@@ -96,6 +101,10 @@ void readSensor(){
   if(hgt>12){ hadWater=true; emptyN=0; }
   else if(hadWater && hgt<=3){ if(++emptyN>=140){ catat(2); hadWater=false; emptyN=0; } }
   else emptyN=0;
+  // Darurat: air terus naik melewati batas penuh. Membatalkan jeda dan snooze sekali saat mulai.
+  if(full && emgCm>0 && avg<=fullCm-emgCm){ if(!emergency){ emergency=true; buzOn=true; } }
+  else if(!full || emgCm<=0 || avg>fullCm-emgCm+0.5f) emergency=false;
+  if(!nearSent) nearMute=false;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
   else if(!buzOn){
     if(avg>refDist) refDist=avg;          // ikuti titik air terendah
@@ -161,9 +170,9 @@ void wsTask(void*){
         uint32_t now=millis();
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[280];
-          snprintf(j,sizeof j,"{\"s\":{\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
-            filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          char j[320];
+          snprintf(j,sizeof j,"{\"s\":{\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
+            emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -240,7 +249,7 @@ bool asleep(){
 void press(){
   if(full && buzOn){ buzOn=false; refDist=avg; }
   else if(asleep() && !full){ manualEnd=0; woke=inWindow(); chirp=millis(); }
-  else chirp=millis();                    // bip pendek untuk tes
+  else{ if(nearSent && !full) nearMute=true; chirp=millis(); }   // bip pendek; sekaligus jeda bip hampir penuh
 }
 void setClock(){ configTime(tz*3600,0,"pool.ntp.org"); }
 int toMin(const String& v){ return v.substring(0,2).toInt()*60+v.substring(3,5).toInt(); }
@@ -290,11 +299,11 @@ void routes(){
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=min(100.0f,h/(emptyCm-fullCm)*100);
     String g=groupId; g.replace("\"","");
-    char j[860];
-    snprintf(j,sizeof j,"{\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    char j[960];
+    snprintf(j,sizeof j,"{\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\"}}",
-      filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str());
+      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}}",
+      emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{
@@ -353,6 +362,11 @@ void routes(){
     url=server.arg("url"); if(url.endsWith("/")) url.remove(url.length()-1); url.replace("\"",""); pref.putString("url",url);
     if(server.arg("key").length()){ key=server.arg("key"); pref.putString("key",key); }
     if(url!=oldUrl || key!=oldKey) needRestart=true;
+    if(server.hasArg("ring")){        // halaman lama tidak mengirim isian ini
+      ringSec=constrain(server.arg("ring").toInt(),10,600); snzMin=constrain(server.arg("snz").toInt(),0,30);
+      nearSec=constrain(server.arg("nsec").toInt(),0,120); emgCm=constrain(server.arg("emg").toFloat(),0.0f,10.0f);
+      pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
+    }
     float nr=server.arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
     apkUrl=server.arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
     groupId=server.arg("group"); pref.putString("gr",groupId);
@@ -399,6 +413,7 @@ void setup(){
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
+  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
@@ -444,9 +459,21 @@ void loop(){
   }
   // bip putus-putus
   bool ring=full && buzOn, tes=chirp && millis()-chirp<60;
-  if(passive){                              // sirene naik 500-1700 Hz tiap detik
-    if(ring) ledcWriteTone(0,500+(now%1000)*1.2); else if(tes) ledcWriteTone(0,2000); else ledcWriteTone(0,0);
-  } else digitalWrite(BUZ,(ring && (now%1000)<500) || tes);
+  // Snooze: tidak ada yang menekan jeda, bunyi berhenti sebentar lalu mengulang. Tidak berlaku saat darurat.
+  static uint32_t ringT0=0; static bool ringing=false;
+  if(!ring || emergency){ ringing=false; snoozed=false; }
+  else{
+    if(!ringing){ ringing=true; ringT0=now; }
+    snoozed = snzMin>0 && (now-ringT0)%((ringSec+snzMin*60)*1000UL) >= ringSec*1000UL;
+  }
+  bool loud=ring && !snoozed, fast=ring && emergency;
+  // Hampir penuh: dua bip pendek tiap nearSec detik
+  bool dua=false;
+  if(nearSec>0 && nearSent && !full && !nearMute && !sensorErr){ uint32_t x=now%(nearSec*1000UL); dua = x<100 || (x>=200 && x<300); }
+  if(passive){                              // sirene naik 500-1700 Hz tiap detik; darurat: dua nada cepat
+    if(fast) ledcWriteTone(0,(now%200)<100?2400:1600); else if(loud) ledcWriteTone(0,500+(now%1000)*1.2);
+    else if(tes||dua) ledcWriteTone(0,2000); else ledcWriteTone(0,0);
+  } else digitalWrite(BUZ,(fast ? (now%200)<100 : loud && (now%1000)<500) || tes || dua);
   digitalWrite(LED, !buzOn || (sensorErr && (now%400)<200));
 
   bool up=WiFi.status()==WL_CONNECTED;

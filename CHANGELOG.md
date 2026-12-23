@@ -1,5 +1,11 @@
 # Catatan versi
 
+## 15.2
+- Snooze: alarm berhenti sebentar lalu mengulang jika tombol jeda tidak ditekan
+- Alarm darurat lebih cepat jika air terus naik di atas batas penuh
+- Bip dua kali saat hampir penuh
+- Semua nilai bisa diatur di Pengaturan (perlu update firmware)
+
 ## 15.1
 - Penanda "Sedang mengisi" atau "Tidak mengisi" tanpa sensor tambahan (perlu update firmware)
 
