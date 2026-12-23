@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 15.4
+- Sinyal Wi-Fi jadi bar kecil tanpa teks
+- Angka utama sekarang persentase penuh, tinggi air (cm) di bawahnya
+
 ## 15.3
 - Indikator sinyal Wi-Fi alat (perlu update firmware)
 
