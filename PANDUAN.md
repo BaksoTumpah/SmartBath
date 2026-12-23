@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 15.2, 23 Desember 2026)
+# Panduan SmartBath (versi 15.3, 23 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -148,6 +148,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v15.3: indikator sinyal Wi-Fi di halaman utama. Kuat: -60 dBm atau lebih baik. Cukup: -61 sampai -70. Lemah: di bawah -70. Pasang firmware baru lewat Update firmware.
 - v15.2: snooze (bawaan bunyi 60 detik, jeda 2 menit), darurat cepat saat naik 1 cm di atas batas penuh (membatalkan jeda dan snooze), bip 2 kali tiap 10 detik saat hampir penuh (tombol jeda mematikannya). Atur di Pengaturan > Alarm. Pasang firmware baru lewat Update firmware.
 - v15.1: penanda "Sedang mengisi" dari naiknya tinggi air. Muncul sekitar 30 detik setelah keran dibuka. Aliran sangat kecil (naik di bawah 1,6 cm per menit) tidak terbaca. Pasang firmware baru lewat Update firmware.
 - v15.0: tampilan baru, skema buzzer 12V dengan 2N2222 dan dioda, rilis otomatis ke ApkSwift.

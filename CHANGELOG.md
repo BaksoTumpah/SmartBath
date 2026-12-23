@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 15.3
+- Indikator sinyal Wi-Fi alat (perlu update firmware)
+
 ## 15.2
 - Snooze: alarm berhenti sebentar lalu mengulang jika tombol jeda tidak ditekan
 - Alarm darurat lebih cepat jika air terus naik di atas batas penuh
