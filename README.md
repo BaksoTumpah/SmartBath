@@ -8,7 +8,8 @@ Gambar skema: hardware/skema.svg dan hardware/skema.png
 | TRIG | GPIO6 |
 | ECHO | 1k ke GPIO7, lalu GPIO7 2k ke GND (wajib) |
 | Buzzer (+) | OUT+ MT3608 (setel 12V sebelum disambung) |
-| Buzzer (-) | Kolektor S8050/2N2222, emitor ke GND |
+| Buzzer (-) | Kolektor 2N2222, emitor ke GND |
+| Dioda 1N4148 | Sejajar buzzer, garis ke +12V |
 | Basis transistor | GPIO4 lewat 1k, plus 10k ke GND |
 | Tombol | GPIO5 ke GND |
 | LED | GPIO10, 330 ohm, GND |

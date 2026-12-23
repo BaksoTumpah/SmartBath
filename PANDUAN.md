@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 14, 22 Desember 2026)
+# Panduan SmartBath (versi 15.0, 23 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -22,7 +22,14 @@ Ikuti gambar `hardware/skema.png` di repo. Hal wajib:
 - Sensor menghadap lurus ke air, jauh dari aliran keran dan dinding.
 
 **Buzzer kecil 3V (paling sederhana):** GPIO4 > resistor 100 ohm > kaki (+) buzzer, kaki (-) ke GND. Tanpa MT3608 dan transistor. Arus buzzer harus di bawah sekitar 20 mA.
-**Buzzer 12V:** pakai MT3608 (setel 12V sebelum disambung) dan transistor sesuai gambar. Output step-up tidak boleh disambung ke pin ESP32.
+**Buzzer 12V (MT3608 + 2N2222):**
+1. Beri MT3608 5V di IN+ dan GND di IN-. Ukur OUT+ dengan multimeter, putar potensio sampai 12,0V. Buzzer belum disambung.
+2. OUT+ ke kaki (+) buzzer. Kaki (-) buzzer ke kolektor 2N2222. Emitor ke GND.
+3. GPIO4 lewat 1k ke basis. Resistor 10k dari basis ke GND.
+4. Dioda 1N4148 atau 1N4007 sejajar buzzer, sisi bergaris ke +12V.
+5. Kapasitor 470uF di input 5V, 100uF 25V di output 12V.
+
+Urutan kaki 2N2222 berbeda antar pabrik (PN2222A: E-B-C, P2N2222A: C-B-E, sisi rata menghadapmu). Cek datasheet atau mode hFE multimeter. Output step-up tidak boleh disambung ke pin ESP32.
 **Sirene "niu-niu":** perlu buzzer **pasif**. Pilih di Pengaturan > Alarm > Jenis buzzer.
 
 ## 3. Firebase (untuk notifikasi)
@@ -50,6 +57,9 @@ Repo `BaksoTumpah/SmartBath` sudah berisi semua kode. Buka **Settings > Secrets 
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID dari 4.4 |
 | `WORKER_KEY` | sandi alat buatanmu |
 | `WORKER_VIEW` | sandi memantau buatanmu |
+| `APKSWIFT_USER` | nama pengguna developer ApkSwift (agar rilis otomatis terkirim) |
+| `APKSWIFT_PASS` | sandi developer ApkSwift |
+| `ANDROID_KEYSTORE_B64` | isi berkas keystore (base64) agar update APK bisa menimpa versi lama |
 
 Lalu tab **Actions > build > Run workflow**. Tunggu semua job hijau (belasan menit). Hasilnya:
 - **Releases > Versi terbaru**: `SmartBath.apk` (HP 64-bit, hampir semua HP; jika gagal terpasang coba `SmartBath-arm32.apk`), `firmware-merged.bin` (pemasangan PERTAMA), `firmware-ota.bin` (update).
@@ -138,6 +148,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update di browser** |
 
 ## Riwayat perubahan
+- v15.0: tampilan baru, skema buzzer 12V dengan 2N2222 dan dioda, rilis otomatis ke ApkSwift.
 - v14: IP tetap otomatis 192.168.1.100 tanpa pengaturan router, ikon gerigi di halaman online untuk alamat server dan sandi, alamat server bawaan web.app disimpan di tools/server.txt.
 - v13: pembacaan sensor realtime (reaksi kurang dari 1 detik) dan tahan gelombang, upload firmware dari aplikasi bisa, konfirmasi "alat menerima perintah" di halaman online.
 - v12: server realtime memakai WebSocket (tanpa D1 dan tanpa menempel kode), server dipasang otomatis dari GitHub, jeda jarak jauh memberi bip tes, diagnosa sensor, pembacaan sensor dengan interupsi, tombol suara notifikasi di aplikasi.

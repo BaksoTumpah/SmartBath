@@ -50,17 +50,20 @@ jobs:
         shell: bash
         env:
           GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           exec > >(tee "$GITHUB_WORKSPACE/build.log") 2>&1
           test -n "$GS" || { echo "Secret GOOGLE_SERVICES_JSON belum dibuat"; exit 1; }
           echo "$GS" > app/google-services.json
+          # tanda tangan tetap agar versi baru bisa menimpa versi lama (opsional, lewat secret)
+          if [ -n "$KS" ]; then mkdir -p ~/.android; echo "$KS" | base64 -d > ~/.android/debug.keystore; else echo "::warning::Secret ANDROID_KEYSTORE_B64 kosong, tanda tangan APK berganti tiap build"; fi
           flutter create --org id.smartbak --project-name smartbak --platforms android build_app
           cp app/main.dart build_app/lib/main.dart
           rm -rf build_app/test
           python3 app/setup.py
           cd build_app
           flutter pub add firebase_core firebase_messaging webview_flutter webview_flutter_android shared_preferences file_picker
-          flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm --obfuscate --split-debug-info=build/symbols
+          flutter build apk --release --build-name="$(cat ../app/version.txt)" --build-number=${{ github.run_number }} --split-per-abi --target-platform android-arm64,android-arm --obfuscate --split-debug-info=build/symbols
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../SmartBath.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../SmartBath-arm32.apk
       - name: Simpan log
@@ -80,13 +83,25 @@ jobs:
     if: ${{ !cancelled() && needs.firmware.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: files, merge-multiple: true }
       - name: Rilis
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          VER=$(cat app/version.txt)
+          if [ -f files/SmartBath.apk ]; then
+            gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --title "SmartBath $VER" --notes "Lihat CHANGELOG.md" --latest=false
+            gh release upload "v$VER" files/*.apk --clobber
+          fi
           gh release delete latest -y --cleanup-tag --repo ${{ github.repository }} || true
           gh release create latest files/* --title "Versi terbaru" --notes "SmartBath.apk (HP 64-bit, hampir semua HP), SmartBath-arm32.apk (HP lama 32-bit), firmware-merged.bin (pasang pertama), firmware-ota.bin (update)" --repo ${{ github.repository }}
+      - name: Kirim ke ApkSwift
+        if: needs.apk.result == 'success'
+        env:
+          APKSWIFT_USER: ${{ secrets.APKSWIFT_USER }}
+          APKSWIFT_PASS: ${{ secrets.APKSWIFT_PASS }}
+        run: node .github/scripts/apkswift.mjs
   hosting:
     runs-on: ubuntu-latest
     env:
