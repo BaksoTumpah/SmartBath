@@ -99,8 +99,8 @@ Tekan **Simpan pengaturan**. Setiap menyimpan, PIN sekarang harus diisi. Menggan
 ## 9. Aplikasi Android
 1. Pasang `SmartBath.apk` (izinkan "sumber tidak dikenal").
 2. Buka dengan internet aktif, izinkan notifikasi.
-3. Tombol rantai (pojok kanan bawah): isi IP lokal dan alamat server. Tab **Lokal | Online** ada di bagian atas halaman. Pilih **Online**, masukkan WORKER_VIEW.
-4. Di jendela yang sama, tekan **Suara notifikasi**, lalu nyalakan suara, pop-up, dan layar kunci untuk kategori **Alarm bak**. Di HP Xiaomi/Oppo/Vivo ini WAJIB karena bawaannya senyap.
+3. Tombol **Alamat alat dan suara notifikasi** (bawah halaman utama, juga ada di layar menyambung): isi IP lokal dan alamat server, lalu tekan **Sambungkan**. Tab **Lokal | Online** ada di bagian atas halaman. Pilih **Online**, masukkan WORKER_VIEW.
+4. Di panel yang sama, tekan **Atur suara notifikasi**, lalu nyalakan suara, pop-up, dan layar kunci untuk kategori **Alarm bak**. Di HP Xiaomi/Oppo/Vivo ini WAJIB karena bawaannya senyap.
 5. Setelan HP > Aplikasi > SmartBath > baterai: "tidak dibatasi". Izinkan juga "mulai otomatis". Matikan mode jangan ganggu.
 6. Dashboard > lonceng > **Kirim notifikasi tes**.
 
@@ -133,7 +133,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 
 ## 11. Update berikutnya
 1. Kode baru dari chat dikirim ke repo, dan build berjalan otomatis. Server ikut diperbarui sendiri.
-2. Firmware: gerigi > Update firmware > pilih `firmware-ota.bin`. Pengaturan tetap tersimpan. Di aplikasi, pemilih file Android akan terbuka. Jika tetap tidak bisa, tekan tombol rantai > **Update di browser** (membuka Chrome).
+2. Firmware: gerigi > Update firmware > pilih `firmware-ota.bin`. Pengaturan tetap tersimpan. Di aplikasi, pemilih file Android akan terbuka. Jika tetap tidak bisa, tekan **Alamat alat dan suara notifikasi** > **Update firmware di browser** (membuka Chrome).
 3. APK: unduh dari Releases atau tombol unduh di halaman alat. Jika ditolak, hapus aplikasi lama dulu.
 
 ## 12. Jika bermasalah
@@ -145,7 +145,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | Online "Alat offline" | Alat mati atau tidur, URL Worker/Kunci alat di Pengaturan salah, atau internet rumah mati |
 | Sensor bermasalah | Pengaturan > Uji sensor sekarang, ikuti petunjuk yang muncul |
 | Notifikasi senyap atau tidak muncul | Bagian 9 langkah 4 dan 5; lalu lonceng > Kirim notifikasi tes dan baca pesan hasilnya |
-| OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update di browser** |
+| OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
 - v15.0: tampilan baru, skema buzzer 12V dengan 2N2222 dan dioda, rilis otomatis ke ApkSwift.
