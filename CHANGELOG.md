@@ -1,5 +1,11 @@
 # Catatan versi
 
+## 15.5
+- Tombol Bunyikan alarm di dashboard (perlu update firmware)
+- Persen dan air bisa lebih dari 100% dengan label overload
+- Keterangan status alarm
+- Lokal tidak terjangkau: otomatis pindah ke Online
+
 ## 15.4
 - Sinyal Wi-Fi jadi bar kecil tanpa teks
 - Angka utama sekarang persentase penuh, tinggi air (cm) di bawahnya

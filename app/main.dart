@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,7 +49,9 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   late final WebViewController web;
   final ip = TextEditingController(text: 'bathtub.local');
-  final online = TextEditingController();
+  final online = TextEditingController(text: 'https://smartbath.abantuan35.workers.dev');
+  Timer? tunggu; // batas waktu mode lokal sebelum pindah ke online
+  bool pilihan = false; // tab yang terakhir dipilih pengguna (diingat)
   bool useOnline = false;
   bool loading = true, failed = false;
 
@@ -57,15 +60,27 @@ class _HomeState extends State<Home> {
     super.initState();
     web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel('App', onMessageReceived: (m) => m.message == 'alamat' ? address() : open(m.message == 'online'))
+      ..addJavaScriptChannel('App', onMessageReceived: (m) {
+        if (m.message == 'alamat') {
+          address();
+        } else if (m.message == 'jauh') {
+          jauh();
+        } else {
+          open(m.message == 'online');
+        }
+      })
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (_) => status(loading, false),
         onPageFinished: (_) {
+          tunggu?.cancel();
           web.runJavaScript(_js);
           status(false, failed);
         },
         onWebResourceError: (e) {
-          if (e.isForMainFrame ?? false) status(false, true);
+          if (e.isForMainFrame ?? false) {
+            status(false, true);
+            jauh();
+          }
         },
       ));
     // Unggah file (update firmware) dari halaman alat: buka pemilih file Android
@@ -87,7 +102,8 @@ class _HomeState extends State<Home> {
     setup();
     SharedPreferences.getInstance().then((p) {
       ip.text = p.getString('ip') ?? ip.text;
-      online.text = p.getString('online') ?? '';
+      final o = p.getString('online') ?? '';
+      if (o.isNotEmpty) online.text = o;
       open(p.getBool('mode') ?? false);
     });
     FirebaseMessaging.onMessage.listen((m) {
@@ -115,13 +131,26 @@ class _HomeState extends State<Home> {
 
   Future<void> save(String k, String v) async => (await SharedPreferences.getInstance()).setString(k, v.trim());
 
-  Future<void> open(bool isOnline) async {
+  // Alat tidak terjangkau di mode lokal: pindah ke online tanpa mengubah tab yang diingat
+  void jauh() {
+    if (!mounted || useOnline || !online.text.trim().startsWith('http')) return;
+    tunggu?.cancel();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Alat di luar jangkauan, pindah ke Online')));
+    open(true, auto: true);
+  }
+
+  Future<void> open(bool isOnline, {bool auto = false}) async {
+    tunggu?.cancel();
     setState(() => useOnline = isOnline);
-    (await SharedPreferences.getInstance()).setBool('mode', isOnline);
+    if (!auto) {
+      pilihan = isOnline;
+      (await SharedPreferences.getInstance()).setBool('mode', isOnline);
+    }
     final target = isOnline ? online.text.trim() : 'http://${ip.text.trim()}';
     if (target.startsWith('http')) {
       status(true, false);
       web.loadRequest(Uri.parse(target));
+      if (!isOnline) tunggu = Timer(const Duration(seconds: 6), jauh);
     } else {
       address();
     }
@@ -142,7 +171,7 @@ class _HomeState extends State<Home> {
             const SizedBox(height: 16),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              onPressed: () { Navigator.pop(c); open(useOnline); },
+              onPressed: () { Navigator.pop(c); open(pilihan); },
               child: const Text('Sambungkan'),
             ),
             const SizedBox(height: 8),
@@ -181,7 +210,7 @@ class _HomeState extends State<Home> {
                 const SizedBox(height: 8),
                 Text(useOnline ? 'Periksa internet HP dan alamat server.' : 'Pastikan HP memakai Wi-Fi yang sama dengan alat.', textAlign: TextAlign.center),
                 const SizedBox(height: 20),
-                FilledButton(onPressed: () => open(useOnline), child: const Text('Coba lagi')),
+                FilledButton(onPressed: () => open(useOnline, auto: true), child: const Text('Coba lagi')),
               ],
               const SizedBox(height: 8),
               if (failed) TextButton(onPressed: () => open(!useOnline), child: Text(useOnline ? 'Pakai mode lokal' : 'Pakai mode online')),
