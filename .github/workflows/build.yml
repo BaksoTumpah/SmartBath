@@ -94,6 +94,7 @@ jobs:
             gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --title "SmartBath $VER" --notes "Lihat CHANGELOG.md" --latest=false
             gh release upload "v$VER" files/*.apk --clobber
           fi
+          cp app/version.txt files/version.txt   # dibaca alat dan aplikasi untuk update otomatis
           gh release delete latest -y --cleanup-tag --repo ${{ github.repository }} || true
           gh release create latest files/* --title "Versi terbaru" --notes "SmartBath.apk (HP 64-bit, hampir semua HP), SmartBath-arm32.apk (HP lama 32-bit), firmware-merged.bin (pasang pertama), firmware-ota.bin (update)" --repo ${{ github.repository }}
       - name: Kirim ke ApkSwift

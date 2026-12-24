@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 15.5, 24 Desember 2026)
+# Panduan SmartBath (versi 15.6, 24 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -148,6 +148,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v15.6: tombol "Update firmware dan aplikasi" di Pengaturan (halaman online: di Koneksi server). Alat mengunduh firmware sendiri, aplikasi mengunduh APK lalu meminta konfirmasi pemasangan. Pertama kali, Android meminta izin "pasang aplikasi tidak dikenal". Update ditolak saat air penuh. Alat restart sendiri jika program macet 60 detik, atau Wi-Fi putus 5 menit (berikutnya 10, 20, lalu 30 menit sekali). Versi ini masih harus dipasang manual sekali.
 - v15.5: tombol Bunyikan alarm di halaman utama (bunyi mati sendiri setelah "Lama bunyi sebelum snooze", atau lewat tombol Matikan bunyi dan tombol jeda). Persen bisa lebih dari 100 dengan keterangan overload. Baris status alarm: mati, bunyi, snooze, dijeda, darurat. Snooze mati sendiri jika air turun sejauh "Alarm siaga lagi setelah air turun". Jika alat tidak terjangkau di mode Lokal, aplikasi pindah ke Online dan tab pilihan terakhir tetap diingat. Pasang firmware baru lewat Update firmware.
 - v15.4: angka utama di halaman menjadi persentase penuh, tinggi air (cm) di bawahnya. Sinyal Wi-Fi tampil sebagai 4 bar: 4 = -60 dBm atau lebih baik, 3 = -61 sampai -70, 2 = -71 sampai -80, 1 = di bawah -80. Bar merah berarti sinyal lemah. Pasang firmware baru lewat Update firmware.
 - v15.3: indikator sinyal Wi-Fi di halaman utama. Kuat: -60 dBm atau lebih baik. Cukup: -61 sampai -70. Lemah: di bawah -70. Pasang firmware baru lewat Update firmware.

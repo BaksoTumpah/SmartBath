@@ -1,7 +1,7 @@
 # Membuat include/page.h, web/index.html, dan menyisipkan halaman ke worker/worker.js dari dashboard.html
 import json, re
 h = open('dashboard.html').read()
-open('include/page.h', 'w').write('#pragma once\n#include <Arduino.h>\nconst char PAGE[] PROGMEM = R"HTML(' + h + ')HTML";\n')
+open('include/page.h', 'w').write('#pragma once\n#include <Arduino.h>\n#define FW_VERSION "' + open('app/version.txt').read().strip() + '"\nconst char PAGE[] PROGMEM = R"HTML(' + h + ')HTML";\n')
 online = h.replace('<head>', '<head><meta name="online" content="1">', 1)
 # alamat server bawaan untuk halaman online (isi tools/server.txt)
 srv = open('tools/server.txt').read().strip()

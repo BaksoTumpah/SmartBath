@@ -7,16 +7,21 @@
 #include <WebSocketsClient.h>
 #include <Preferences.h>
 #include <Update.h>
+#include <HTTPUpdate.h>
+#include <esp_task_wdt.h>
 #include <esp_sleep.h>
 #include <soc/gpio_reg.h>
 #include <algorithm>
 #include "page.h"
+#include "certs.h"
 
 const int TRIG=6, ECHO=7, BUZ=4, BTN=5, LED=10;
 String pinCode="110610";           // bisa diganti di Pengaturan
 volatile bool remotePause=false, remoteRing=false;
 bool manualRing=false, beepNear=false;   // alarm yang dibunyikan dari dashboard; bip hampir penuh sedang aktif
 uint32_t manualT0=0; int snzLeft=0;      // snzLeft: sisa detik snooze
+// Update otomatis dari GitHub. upState: 1 memeriksa, 2 mengunduh, 3 terpasang (restart), 4 sudah terbaru, 5 gagal, 6 ditunda
+volatile int upState=0, upPct=0; volatile bool remoteUpdate=false;
 
 WebServer server(80);
 float chipT(){ float t=temperatureRead(); return isfinite(t) ? t : -999; }
@@ -147,6 +152,7 @@ void onWs(WStype_t t, uint8_t* p, size_t n){
     String s((const char*)p,n);
     if(s.indexOf("\"c\":\"pause\"")>=0) remotePause=true;
     if(s.indexOf("\"c\":\"ring\"")>=0) remoteRing=true;
+    if(s.indexOf("\"c\":\"update\"")>=0) remoteUpdate=true;
     int i=s.indexOf("\"v\":"); if(i>=0) viewers=s.substring(i+4).toInt();
     i=s.indexOf("\"ack\":\"");
     if(i>=0){
@@ -173,9 +179,9 @@ void wsTask(void*){
         uint32_t now=millis();
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[384];
-          snprintf(j,sizeof j,"{\"s\":{\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
-            manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          char j[448];
+          snprintf(j,sizeof j,"{\"s\":{\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
+            FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -225,6 +231,75 @@ String fonnte(const char* path){
     h.end();
   }
   return out;
+}
+
+// ---- Update firmware sekali tekan: ambil dari rilis terbaru di GitHub
+#define RILIS "https://github.com/BaksoTumpah/SmartBath/releases/latest/download/"
+// GitHub mengalihkan unduhan ke server lain: ambil alamat akhirnya dulu, baru unduh
+String tujuan(const String& u){
+  WiFiClientSecure c; c.setCACert(ROOT_CA); HTTPClient h; String out="";
+  const char* k[]={"Location"};
+  String kini=u;
+  for(int i=0;i<4;i++){
+    if(!h.begin(c,kini)) break;
+    h.collectHeaders(k,1);
+    int code=h.GET();
+    String ke=h.header("Location");
+    h.end(); c.stop();
+    if(code==200){ out=kini; break; }
+    if((code!=301 && code!=302 && code!=307) || !ke.startsWith("https://")) break;
+    kini=ke;
+  }
+  return out;
+}
+int versi(const String& v){ int i=v.indexOf('.'); return v.toInt()*1000+(i>0?v.substring(i+1).toInt():0); }
+int jalankanUpdate(){
+  String u=tujuan(RILIS "version.txt"), baru="";
+  if(u.length()){
+    WiFiClientSecure c; c.setCACert(ROOT_CA); HTTPClient h;
+    if(h.begin(c,u)){ if(h.GET()==200){ baru=h.getString(); baru.trim(); } h.end(); }
+  }
+  if(!baru.length() || baru.length()>11) return 5;
+  if(versi(baru)<=versi(FW_VERSION)) return 4;
+  if(full || manualRing) return 6;
+  String bin=tujuan(RILIS "firmware-ota.bin");
+  if(!bin.length()) return 5;
+  WiFiClientSecure c; c.setCACert(ROOT_CA);
+  upState=2; upPct=0; wsForce=true;
+  httpUpdate.rebootOnUpdate(false);
+  httpUpdate.onProgress([](int n,int total){ if(total>0) upPct=n*100LL/total; });
+  return httpUpdate.update(c,bin)==HTTP_UPDATE_OK ? 3 : 5;
+}
+void upTask(void*){
+  int hasil=jalankanUpdate();          // objek sambungan sudah dibebaskan saat fungsi selesai
+  upState=hasil; wsForce=true;
+  if(hasil==3){ vTaskDelay(pdMS_TO_TICKS(2500)); ESP.restart(); }
+  vTaskDelete(NULL);
+}
+void mulaiUpdate(){
+  if(upState==1 || upState==2 || upState==3 || Update.isRunning()) return;
+  if(full || manualRing){ upState=6; wsForce=true; return; }
+  upState=1; upPct=0; wsForce=true;
+  if(xTaskCreate(upTask,"up",12288,NULL,1,NULL)!=pdPASS) upState=5;
+}
+
+// ---- Pulih otomatis: Wi-Fi putus lama -> restart, dengan jeda bertahap agar tidak restart terus-menerus
+void cekWifi(bool up){
+  static uint32_t putus=0, sambung=0;
+  uint32_t now=millis();
+  if(up){
+    putus=0;
+    if(!sambung) sambung=now;
+    else if(now-sambung>60000){ if(pref.getInt("rc",0)) pref.putInt("rc",0); sambung=now; }   // stabil: hitungan jeda diulang
+    return;
+  }
+  sambung=0;
+  // tidak restart saat: belum pernah diatur, portal pengaturan terbuka, alarm bunyi, atau sedang update
+  if(!wm.getWiFiIsSaved() || wm.getConfigPortalActive() || full || manualRing || Update.isRunning() || upState==2){ putus=0; return; }
+  if(!putus){ putus=now; return; }
+  static const int JEDA[]={5,10,20,30};            // menit
+  int n=constrain(pref.getInt("rc",0),0,3);
+  if(now-putus >= JEDA[n]*60000UL){ pref.putInt("rc",n<3?n+1:3); delay(100); ESP.restart(); }
 }
 
 bool schOn=false;
@@ -305,10 +380,10 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     String g=groupId; g.replace("\"","");
     char j[1024];
-    snprintf(j,sizeof j,"{\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
       "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}}",
-      manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
+      FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{
@@ -329,6 +404,7 @@ void routes(){
   server.on("/api/test",HTTP_POST,[]{ catat(4); server.send(200,"text/plain","OK"); });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });
   server.on("/api/ring",HTTP_POST,[]{ toggleRing(); server.send(200,"text/plain","OK"); });
+  server.on("/api/update",HTTP_POST,[]{ mulaiUpdate(); server.send(200,"text/plain","OK"); });
   server.on("/api/groups",HTTP_POST,[]{
     if(server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
     if(full || !token.length()){ server.send(409,"text/plain","Simpan token dulu, dan coba saat bak tidak penuh."); return; }
@@ -340,6 +416,7 @@ void routes(){
     if(otaOk){ delay(500); ESP.restart(); }
   },[]{
     HTTPUpload& u=server.upload();
+    esp_task_wdt_reset();
     if(u.status==UPLOAD_FILE_START){
       otaOk=false;
       if(server.arg("pin")==pinCode && !full){ manualRing=false; if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW); Update.begin(UPDATE_SIZE_UNKNOWN); }
@@ -449,18 +526,21 @@ void setup(){
   routes();
   xTaskCreate(waTask,"wa",12288,NULL,1,NULL);
   xTaskCreate(wsTask,"ws",12288,NULL,1,NULL);
+  esp_task_wdt_init(60,true); esp_task_wdt_add(NULL);   // program macet 60 detik: alat restart sendiri
 }
 
 void loop(){
   uint32_t now=millis();
+  esp_task_wdt_reset();
   wm.process();
   ipManager();
   if(remotePause){ remotePause=false; press(); ackPress=true; }   // jeda jarak jauh = sama dengan tombol fisik
   if(remoteRing){ remoteRing=false; toggleRing(); ackPress=true; }
+  if(remoteUpdate){ remoteUpdate=false; mulaiUpdate(); ackPress=true; }
   button();
   if(now-tSense>=70){ tSense=now; readSensor(); cekIsi(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
-  if(asleep() && !full && !manualRing && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
+  if(asleep() && !full && !manualRing && upState!=1 && upState!=2 && upState!=3 && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
     delay(80);                         // selesaikan bip
     lastD=dist; moving=false; goSleep(true);
   }
@@ -492,6 +572,7 @@ void loop(){
     Serial.println(WiFi.localIP());
   }
   if(serverUp) server.handleClient();
+  cekWifi(up);
   if(!up && !wm.getConfigPortalActive() && now-tWifi>30000){ tWifi=now; WiFi.begin(); }
   delay(5);                        // beri waktu CPU istirahat
 }

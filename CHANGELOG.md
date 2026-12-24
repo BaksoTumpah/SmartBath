@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 15.6
+- Update firmware dan aplikasi satu tombol dari GitHub
+- Pulih otomatis: restart jika program macet atau Wi-Fi lama putus (jeda bertahap)
+
 ## 15.5
 - Tombol Bunyikan alarm di dashboard (perlu update firmware)
 - Persen dan air bisa lebih dari 100% dengan label overload

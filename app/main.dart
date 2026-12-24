@@ -63,6 +63,8 @@ class _HomeState extends State<Home> {
       ..addJavaScriptChannel('App', onMessageReceived: (m) {
         if (m.message == 'alamat') {
           address();
+        } else if (m.message == 'update') {
+          updateApp();
         } else if (m.message == 'jauh') {
           jauh();
         } else {
@@ -130,6 +132,20 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> save(String k, String v) async => (await SharedPreferences.getInstance()).setString(k, v.trim());
+
+  // Unduh APK terbaru dari GitHub lalu pasang (dikerjakan sisi Android)
+  Future<void> updateApp() async {
+    final bar = ScaffoldMessenger.of(context);
+    bar.showSnackBar(const SnackBar(content: Text('Memeriksa versi aplikasi…'), duration: Duration(seconds: 90)));
+    String msg;
+    try {
+      msg = await const MethodChannel('sb').invokeMethod<String>('update') ?? '';
+    } on PlatformException catch (e) {
+      msg = 'Update aplikasi gagal: ${e.message}';
+    }
+    bar.hideCurrentSnackBar();
+    if (msg.isNotEmpty) bar.showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   // Alat tidak terjangkau di mode lokal: pindah ke online tanpa mengubah tab yang diingat
   void jauh() {
