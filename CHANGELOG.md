@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 16.1
+- Pengingat WhatsApp di jam senyap jadi tiap 10 menit agar kuota hemat (perlu update firmware)
+
 ## 16.0
 - Jam senyap di jam tidur: alarm sekali, lalu bip berkala dan pengingat WhatsApp serta notifikasi tiap 2 menit (perlu update firmware)
 

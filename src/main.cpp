@@ -55,7 +55,7 @@ int ringSec=60, snzMin=2, nearSec=10;   // lama bunyi, jeda snooze, jarak bip "h
 float emgCm=1;                          // naik sekian cm di atas batas penuh = darurat
 bool emergency=false, snoozed=false, nearMute=false;
 // Jam senyap (jam tidur): alarm bunyi sekali, lalu bip berkala + pengingat tiap ULANG_MS sampai dijeda atau air surut
-const uint32_t ULANG_MS=120000;
+const uint32_t ULANG_MS=120000, ULANG_WA_MS=600000;   // notifikasi HP 2 menit, WhatsApp 10 menit (hemat kuota)
 bool senyap=false; volatile bool waUlang=false;
 
 // Ukur waktu pantulan dengan interupsi: akurat walau Wi-Fi atau tugas lain sedang sibuk
@@ -569,15 +569,16 @@ void loop(){
   // bip putus-putus
   bool ring=full && buzOn, tes=chirp && millis()-chirp<60;
   // Snooze: tidak ada yang menekan jeda, bunyi berhenti sebentar lalu mengulang. Tidak berlaku saat darurat.
-  static uint32_t ringT0=0, tUlang=0; static bool ringing=false, lastNight=false, lastEm=false;
+  static uint32_t ringT0=0, tUlang=0, tWa=0; static bool ringing=false, lastNight=false, lastEm=false;
   bool night=schOn && inWindow();
   if(!ring){ ringing=false; snoozed=false; pend&=~32; }
   else if(night){
     // bunyi sekali selama ringSec; saat darurat mulai, bunyi sekali lagi; setelah itu senyap (bip berkala)
-    if(!ringing || !lastNight){ ringing=true; ringT0=now; tUlang=now; }
+    if(!ringing || !lastNight){ ringing=true; ringT0=now; tUlang=now; tWa=now; }
     else if(emergency && !lastEm) ringT0=now;
     snoozed = now-ringT0 >= ringSec*1000UL;
-    if(now-tUlang>=ULANG_MS){ tUlang=now; catat(5); waUlang=true; waPending=true; }
+    if(now-tUlang>=ULANG_MS){ tUlang=now; catat(5); }
+    if(now-tWa>=ULANG_WA_MS){ tWa=now; waUlang=true; waPending=true; }
   }
   else if(emergency){ ringing=false; snoozed=false; }
   else{
