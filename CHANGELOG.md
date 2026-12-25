@@ -1,5 +1,11 @@
 # Catatan versi
 
+## 16.4
+
+- Halaman Online sekarang sama dengan Lokal: batas hampir penuh tampil.
+- Pengaturan, diagnosa sensor, dan cari grup WhatsApp bisa dilakukan dari jauh dengan PIN.
+- Firmware alat perlu ikut diperbarui.
+
 ## 16.3
 
 - Perbaikan: format APK disesuaikan agar lebih mudah dipasang di HP lama. Ukuran unduhan juga lebih kecil.

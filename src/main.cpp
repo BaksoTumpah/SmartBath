@@ -163,6 +163,7 @@ void cekIsi(){
 WebSocketsClient ws;
 volatile bool wsUp=false, wsForce=false;
 volatile int viewers=0;                  // jumlah penonton online (dari server)
+String cmdJauh, balasan; volatile bool adaJauh=false, adaBalasan=false;   // permintaan halaman online
 uint32_t evSent[6]={0}; uint8_t evTries[6]={0};
 static const char* EVN[]={"near","full","empty","sensor","test","remind"};
 String wsHdr;
@@ -172,6 +173,10 @@ void onWs(WStype_t t, uint8_t* p, size_t n){
   else if(t==WStype_DISCONNECTED){ wsUp=false; viewers=0; }
   else if(t==WStype_TEXT){
     String s((const char*)p,n);
+    if(s.startsWith("set:") || s.startsWith("groups:") || s=="{\"c\":\"cfg\"}" || s=="{\"c\":\"diag\"}"){
+      if(!adaJauh && !adaBalasan){ cmdJauh=s.startsWith("{")?(s.indexOf("cfg")>0?"cfg":"diag"):s; adaJauh=true; }
+      return;
+    }
     if(s.indexOf("\"c\":\"pause\"")>=0) remotePause=true;
     if(s.indexOf("\"c\":\"ring\"")>=0) remoteRing=true;
     if(s.indexOf("\"c\":\"update\"")>=0) remoteUpdate=true;
@@ -199,11 +204,12 @@ void wsTask(void*){
       ws.loop();
       if(wsUp){
         uint32_t now=millis();
+        if(adaBalasan){ ws.sendTXT(balasan); balasan=""; adaBalasan=false; }
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[480];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          char j[520];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -396,23 +402,117 @@ void goSleep(bool announce=false){
   esp_deep_sleep_start();
 }
 
+String cfgJson(){
+  String g=groupId; g.replace("\"","");
+  char j[640];
+  snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
+    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}",
+    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
+  return j;
+}
+String diagJson(){
+  bool ih; long us=pingUs(ih); char j[160];
+  snprintf(j,sizeof j,"{\"idle\":%d,\"us\":%ld,\"cm\":%.1f,\"ok\":%lu,\"bad\":%lu,\"why\":%d}",ih,us,us*0.01715f,(unsigned long)okCount,(unsigned long)badCount,sensWhy);
+  return j;
+}
+template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool& restart){
+  kode=200; restart=false;
+    if(arg("pin")!=pinCode){ kode=403; return "PIN salah."; }
+    float e=arg("empty").toFloat(), f=arg("full").toFloat(), r=arg("reset").toFloat();
+    if(f<3 || r<=f || e<=r || e>400){ kode=400; return "Urutan harus: penuh < reset < kosong."; }
+    String nsip=jauh?sip:arg("sip"); nsip.trim();
+    { IPAddress t; if(nsip.length() && !t.fromString(nsip)){ kode=400; return "IP tetap tidak valid. Contoh: 192.168.1.100"; } }
+    emptyCm=e; fullCm=f; resetCm=r;
+    pref.putFloat("e",e); pref.putFloat("f",f); pref.putFloat("r",r);
+    float up=arg("rise").toFloat();
+    if(up>=1 && up<=20){ riseCm=up; pref.putFloat("up",up); }
+    if(arg("token").length()){ token=arg("token"); pref.putString("tk",token); }
+    bool needRestart=false, nb=arg("bz")=="1";
+    if(nb!=passive){ pref.putBool("bz",nb); needRestart=true; }
+    if(nsip!=sip){ sip=nsip; pref.putString("sip",sip); needRestart=true; }
+    String np=arg("newpin");
+    if(np.length()>=4 && np.length()<=8){ pinCode=np; pref.putString("pin",np); }
+    if(!jauh){
+      String oldUrl=url, oldKey=key;
+      url=arg("url"); if(url.endsWith("/")) url.remove(url.length()-1); url.replace("\"",""); pref.putString("url",url);
+      if(arg("key").length()){ key=arg("key"); pref.putString("key",key); }
+      if(url!=oldUrl || key!=oldKey) needRestart=true;
+    }
+    if(ada("ring")){        // halaman lama tidak mengirim isian ini
+      ringSec=constrain(arg("ring").toInt(),10,600); snzMin=constrain(arg("snz").toInt(),0,30);
+      nearSec=constrain(arg("nsec").toInt(),0,120); emgCm=constrain(arg("emg").toFloat(),0.0f,10.0f);
+      pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
+    }
+    float nr=arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
+    apkUrl=arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
+    groupId=arg("group"); pref.putString("gr",groupId);
+    schOn=ada("sch"); s1=toMin(arg("s1")); s2=toMin(arg("s2"));
+    tz=constrain(arg("tz").toInt(),7,9); manMin=constrain(arg("man").toInt(),1,1440);
+    pref.putBool("sc",schOn); pref.putInt("s1",s1); pref.putInt("s2",s2); pref.putInt("tz",tz); pref.putInt("mn",manMin);
+    chkMin=constrain(arg("chk").toInt(),1,10); deltaCm=constrain(arg("dlt").toFloat(),1.0f,10.0f);
+    holdSec=constrain(arg("hold").toInt(),2,9); pref.putInt("hd",holdSec);
+    pref.putInt("ck",chkMin); pref.putFloat("dl",deltaCm);
+    woke=false; setClock();
+    restart=needRestart;
+    return needRestart?"Tersimpan. Alat restart sebentar.":"Tersimpan.";
+}
+// ---- Permintaan dari halaman online (pengaturan, diagnosa, grup). Dikerjakan di loop utama, dikirim balik oleh wsTask
+String paramForm(const String& b,const char* nama,bool* ada=nullptr){
+  String k=String(nama)+"="; int i=0;
+  while(i<(int)b.length()){
+    int j=b.indexOf('&',i); if(j<0) j=b.length();
+    if(b.substring(i,j).startsWith(k)){
+      String v=b.substring(i+k.length(),j), o=""; v.replace("+"," ");
+      for(int p=0;p<(int)v.length();p++){
+        if(v[p]=='%' && p+2<(int)v.length()){ char h[3]={v[p+1],v[p+2],0}; o+=(char)strtol(h,NULL,16); p+=2; }
+        else o+=v[p];
+      }
+      if(ada) *ada=true;
+      return o;
+    }
+    i=j+1;
+  }
+  if(ada) *ada=false;
+  return "";
+}
+String teksJson(const String& t){ String o=t; o.replace("\\","\\\\"); o.replace("\"","\\\""); o.replace("\n"," "); o.replace("\r",""); return "\""+o+"\""; }
+void prosesJauh(){
+  if(!adaJauh) return;
+  String c=cmdJauh; bool restart=false;
+  if(c=="cfg") balasan="{\"cfg\":"+cfgJson()+"}";
+  else if(c=="diag") balasan="{\"diag\":"+diagJson()+"}";
+  else{
+    bool set=c.startsWith("set:"); String b=c.substring(set?4:7), m; int kode=403;
+    // PIN salah 5 kali dari jauh: dikunci 10 menit agar tidak bisa ditebak
+    static uint8_t salah=0; static uint32_t kunci=0;
+    if(salah>=5 && millis()-kunci<600000UL) m="Terlalu banyak PIN salah. Coba lagi 10 menit lagi.";
+    else{
+      if(salah>=5) salah=0;
+      if(paramForm(b,"pin")!=pinCode){ m="PIN salah."; if(++salah>=5) kunci=millis(); }
+      else{
+        salah=0;
+        if(set) m=simpanCfg([&](const char* n){ return paramForm(b,n); },[&](const char* n){ bool a; paramForm(b,n,&a); return a; },true,kode,restart);
+        else if(full || !token.length()) m="Simpan token dulu, dan coba saat bak tidak penuh.";
+        else{ fonnte("fetch-group"); m=fonnte("get-whatsapp-group"); kode=200; }
+      }
+    }
+    balasan=String(set?"{\"set\":":"{\"groups\":")+"{\"ok\":"+(kode==200?"1":"0")+",\"msg\":"+teksJson(m)+"}}";
+  }
+  adaJauh=false; adaBalasan=true;
+  if(restart){ for(int i=0;i<100 && adaBalasan;i++) delay(20); delay(300); ESP.restart(); }
+}
+
 void routes(){
   server.on("/",[]{ server.send_P(200,"text/html",PAGE); });
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
-    String g=groupId; g.replace("\"","");
     char j[1024];
     snprintf(j,sizeof j,"{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
-      "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-      "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}}",
-      senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
+      "\"cfg\":%s}",
+      senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
     server.send(200,"application/json",j);
   });
-  server.on("/api/diag",[]{
-    bool ih; long us=pingUs(ih); char j[160];
-    snprintf(j,sizeof j,"{\"idle\":%d,\"us\":%ld,\"cm\":%.1f,\"ok\":%lu,\"bad\":%lu,\"why\":%d}",ih,us,us*0.01715f,(unsigned long)okCount,(unsigned long)badCount,sensWhy);
-    server.send(200,"application/json",j);
-  });
+  server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
   server.on("/api/events",[]{
     static const char* N[]={"near","full","empty","sensor","test","remind"};
     String o="[";
@@ -448,42 +548,10 @@ void routes(){
     else if(u.status==UPLOAD_FILE_ABORTED) Update.abort();
   });
   server.on("/api/settings",HTTP_POST,[]{
-    if(server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
-    float e=server.arg("empty").toFloat(), f=server.arg("full").toFloat(), r=server.arg("reset").toFloat();
-    if(f<3 || r<=f || e<=r || e>400){ server.send(400,"text/plain","Urutan harus: penuh < reset < kosong."); return; }
-    String nsip=server.arg("sip"); nsip.trim();
-    { IPAddress t; if(nsip.length() && !t.fromString(nsip)){ server.send(400,"text/plain","IP tetap tidak valid. Contoh: 192.168.1.100"); return; } }
-    emptyCm=e; fullCm=f; resetCm=r;
-    pref.putFloat("e",e); pref.putFloat("f",f); pref.putFloat("r",r);
-    float up=server.arg("rise").toFloat();
-    if(up>=1 && up<=20){ riseCm=up; pref.putFloat("up",up); }
-    if(server.arg("token").length()){ token=server.arg("token"); pref.putString("tk",token); }
-    bool needRestart=false, nb=server.arg("bz")=="1";
-    if(nb!=passive){ pref.putBool("bz",nb); needRestart=true; }
-    if(nsip!=sip){ sip=nsip; pref.putString("sip",sip); needRestart=true; }
-    String np=server.arg("newpin");
-    if(np.length()>=4 && np.length()<=8){ pinCode=np; pref.putString("pin",np); }
-    String oldUrl=url, oldKey=key;
-    url=server.arg("url"); if(url.endsWith("/")) url.remove(url.length()-1); url.replace("\"",""); pref.putString("url",url);
-    if(server.arg("key").length()){ key=server.arg("key"); pref.putString("key",key); }
-    if(url!=oldUrl || key!=oldKey) needRestart=true;
-    if(server.hasArg("ring")){        // halaman lama tidak mengirim isian ini
-      ringSec=constrain(server.arg("ring").toInt(),10,600); snzMin=constrain(server.arg("snz").toInt(),0,30);
-      nearSec=constrain(server.arg("nsec").toInt(),0,120); emgCm=constrain(server.arg("emg").toFloat(),0.0f,10.0f);
-      pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
-    }
-    float nr=server.arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
-    apkUrl=server.arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
-    groupId=server.arg("group"); pref.putString("gr",groupId);
-    schOn=server.hasArg("sch"); s1=toMin(server.arg("s1")); s2=toMin(server.arg("s2"));
-    tz=constrain(server.arg("tz").toInt(),7,9); manMin=constrain(server.arg("man").toInt(),1,1440);
-    pref.putBool("sc",schOn); pref.putInt("s1",s1); pref.putInt("s2",s2); pref.putInt("tz",tz); pref.putInt("mn",manMin);
-    chkMin=constrain(server.arg("chk").toInt(),1,10); deltaCm=constrain(server.arg("dlt").toFloat(),1.0f,10.0f);
-    holdSec=constrain(server.arg("hold").toInt(),2,9); pref.putInt("hd",holdSec);
-    pref.putInt("ck",chkMin); pref.putFloat("dl",deltaCm);
-    woke=false; setClock();
-    server.send(200,"text/plain",needRestart?"Tersimpan. Alat restart sebentar.":"Tersimpan.");
-    if(needRestart){ delay(400); ESP.restart(); }
+    int kode; bool rs;
+    String m=simpanCfg([](const char* n){ return server.arg(n); },[](const char* n){ return server.hasArg(n); },false,kode,rs);
+    server.send(kode,"text/plain",m);
+    if(rs){ delay(400); ESP.restart(); }
   });
 }
 
@@ -606,7 +674,7 @@ void loop(){
     server.begin(); MDNS.begin("bathtub"); serverUp=true;
     Serial.println(WiFi.localIP());
   }
-  if(serverUp) server.handleClient();
+  if(serverUp) server.handleClient(); prosesJauh();
   cekWifi(up);
   if(!up && !wm.getConfigPortalActive() && now-tWifi>30000){ tWifi=now; WiFi.begin(); }
   delay(5);                        // beri waktu CPU istirahat

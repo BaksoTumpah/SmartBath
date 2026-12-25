@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#define FW_VERSION "16.3"
+#define FW_VERSION "16.4"
 const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SmartBath</title>
@@ -105,7 +105,7 @@ progress{width:100%;height:8px;margin-top:12px;accent-color:var(--water)}
 <div class="facts"><small id="d"></small><p id="temp"></p><svg id="sig" viewBox="0 0 22 16" role="img" aria-label="Sinyal Wi-Fi" hidden><rect x="0" y="11" width="4" height="5" rx="1"/><rect x="6" y="8" width="4" height="8" rx="1"/><rect x="12" y="4" width="4" height="12" rx="1"/><rect x="18" y="0" width="4" height="16" rx="1"/></svg></div><p id="tw" hidden></p><p id="al" role="status">Alarm: mati</p><button id="mute">Jeda alarm</button><button id="ring" class="alt" hidden>Bunyikan alarm</button>
 <button type="button" id="pasang" class="alt" hidden>Pasang SmartBath di layar utama</button>
 <a class="dl" id="dl" href="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk">Unduh aplikasi Android<small>Perlu internet. Tanpa internet, buka halaman ini lewat Chrome.</small></a>
-<small class="ver">SmartBath 16.3</small></div><div id="upd" class="card" hidden><h2>Update</h2><p id="fwv"></p><button type="button" id="upbtn">Update firmware dan aplikasi</button><p id="upmsg" role="status"></p></div>
+<small class="ver">SmartBath 16.4</small></div><div id="upd" class="card" hidden><h2>Update</h2><p id="fwv"></p><button type="button" id="upbtn">Update firmware dan aplikasi</button><p id="upmsg" role="status"></p></div>
 <section id="set" hidden><h2>Pengaturan</h2><form id="f"><fieldset><legend>Ukuran bak (cm dari dasar bak)</legend><label>Tinggi sensor dari dasar<input name="sensorH" type="number" value="63"></label><label>Tinggi air saat penuh (alarm bunyi)<input name="fullH" type="number" value="43"></label><label>Alarm siaga lagi setelah air turun (cm)<input name="drop" type="number" value="5"></label></fieldset><fieldset><legend>Alarm</legend><label>Jenis buzzer<select name="bz"><option value="0">Aktif (bunyi putus-putus)</option><option value="1">Pasif (sirene niu-niu)</option></select></label><label>Bunyi lagi jika air naik (cm)<input name="rise" type="number" value="2" ></label><label>Lama bunyi sebelum snooze (detik)<input name="ring" type="number" min="10" max="600" value="60"></label><label>Jeda snooze (menit, 0 = bunyi terus)<input name="snz" type="number" min="0" max="30" value="2"></label><label>Alarm darurat jika naik di atas batas penuh (cm, 0 = mati)<input name="emg" type="number" min="0" max="10" step="0.5" value="1"></label><label>Bip 2 kali saat hampir penuh, tiap (detik, 0 = mati)<input name="nsec" type="number" min="0" max="120" value="10"></label></fieldset><fieldset><legend>Tidur</legend><small>Di jam tidur terjadwal, alarm bunyi sekali selama "Lama bunyi", lalu bip 2 kali berkala, notifikasi HP tiap 2 menit dan WhatsApp tiap 10 menit, sampai dijeda atau air surut.</small><label class="check">Pakai jadwal<input type="checkbox" name="sch"></label><label>Mulai tidur<input name="s1" type="time" value="22:00"></label><label>Bangun<input name="s2" type="time" value="05:00"></label><label>Zona waktu<select name="tz"><option value="7">WIB</option><option value="8">WITA</option><option value="9">WIT</option></select></label><label>Tahan tombol untuk tidur (detik)<input name="hold" type="number" value="5" min="2" max="9"></label><label>Lama tidur manual (menit)<input name="man" type="number" value="60" min="1"></label><label>Cek air tiap (menit)<input name="chk" type="number" value="3" min="1" max="10"></label><label>Dianggap berubah jika beda (cm)<input name="dlt" type="number" value="2" min="1" max="10"></label></fieldset><fieldset><legend>Jaringan</legend><label>IP tetap alat (kosongkan untuk otomatis)<input name="sip" placeholder="192.168.1.100" inputmode="decimal"></label><small>Alat meminta IP ini sendiri setelah tersambung ke Wi-Fi, tanpa pengaturan router. Harus satu jaringan dengan router (192.168.1.x) dan belum dipakai perangkat lain.</small></fieldset><fieldset><legend>Notifikasi aplikasi</legend><label>URL Worker<input name="url" type="url" placeholder="https://….workers.dev"></label><label>Kunci alat<input name="key" type="password" placeholder="kosongkan jika tidak diubah"></label><label>Alamat unduh APK<input name="apk" type="url" value="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk"></label><label>Peringatan hampir penuh pada tinggi air (cm)<input name="nearH" type="number" value="38"></label></fieldset><fieldset><legend>WhatsApp (opsional)</legend><label>Token Fonnte<input name="token" type="password" placeholder="kosongkan jika tidak diubah"></label><label>ID grup<input name="group" placeholder="…@g.us"></label><button type="button" class="alt" id="find">Cari ID grup</button><div id="groups"></div></fieldset><fieldset><legend>Diagnosa sensor</legend><button type="button" class="alt" id="dg">Uji sensor sekarang</button><pre id="dgo"></pre></fieldset><fieldset><legend>Simpan</legend><label>PIN sekarang<input name="pin" type="password" inputmode="numeric"></label><label>PIN baru (4-8 angka, opsional)<input name="newpin" type="password" inputmode="numeric" pattern="[0-9]{4,8}"></label><button>Simpan pengaturan</button><p id="msg"></p></fieldset></form>
 <form id="ota" class="card"><h2>Pasang firmware manual</h2><label>File firmware.bin<input id="bin" type="file" required></label><label>PIN<input id="opin" type="password" required></label><button>Upload dan pasang</button><progress id="bar" max="100" value="0" style="width:100%"></progress><p id="omsg">Jangan matikan alat selama proses.</p></form>
 <button class="alt" onclick="location.hash=''">Kembali</button></section>
@@ -129,20 +129,26 @@ let s={d:58,p:12,h:5,full:0,on:1,err:0},demo=0,demoRing=0,ref=0,fail=0,y=270,las
 let wsk=null,wsRetry=0,lastAt=0,devOn=false;
 function wsSend(o){if(wsk&&wsk.readyState===1)wsk.send(JSON.stringify(o))}
 function apply(v,now){lastAt=Date.now()-(now-v.at);devOn=true;
- FH=v.e-v.f;NH=0;
- s={ml:v.ml,fw:v.fw,us:v.us,up:v.up,mr:v.mr,sr:v.sr,bp:v.bp,rs:v.rs,em:v.em,sz:v.sz,isi:v.isi,d:v.d,h:Math.max(0,v.e-v.d),p:Math.max(0,(v.e-v.d)/(v.e-v.f)*100),full:v.full,on:v.on,err:v.err,sw:v.sw,zz:0,t:v.t};
+ FH=v.e-v.f;NH=v.n?v.e-v.n:0;
+ s={cfg:s.cfg,ml:v.ml,fw:v.fw,us:v.us,up:v.up,mr:v.mr,sr:v.sr,bp:v.bp,rs:v.rs,em:v.em,sz:v.sz,isi:v.isi,d:v.d,h:Math.max(0,v.e-v.d),p:Math.max(0,(v.e-v.d)/(v.e-v.f)*100),full:v.full,on:v.on,err:v.err,sw:v.sw,zz:0,t:v.t};
  if(v.ip&&$('lok'))$('lok').href='http://'+v.ip;tick();render()}
 function tick(){if(!ON||!wsk||wsk.readyState!==1)return;const a=lastAt?Math.round((Date.now()-lastAt)/1000):-1;
  $('conn').textContent=a<0?'Online, menunggu data alat…':(a>30||!devOn)?'Alat offline atau tidur, terakhir '+new Date(lastAt).toLocaleTimeString('id'):'Online, data '+a+' detik lalu'}
+function tunggu(el){clearTimeout(tunggu.t);tunggu.t=setTimeout(()=>$(el).textContent='Alat tidak menjawab. Pastikan alat menyala, online, dan firmware 16.4.',10000)}
+function mintaCfg(){wsSend({c:'cfg'});tunggu('msg')}
 function connect(){const b=(BASE||location.origin).replace(/^http/,'ws');
  try{wsk=new WebSocket(b+'/ws?role=view')}catch(e){$('conn').textContent='Alamat server salah';return}
  wsk.onopen=()=>{wsRetry=0;wsk.send(JSON.stringify({auth:localStorage.k||''}));$('conn').textContent='Menyambung…'};
  wsk.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
-  if(m.deny){$('login').hidden=false;$('conn').textContent='Masukkan sandi';wsk.onclose=null;return}
+  if(m.deny){$('login').hidden=false;$('conn').textContent='Masukkan sandi';if(location.hash=='#pengaturan')location.hash='';wsk.onclose=null;return}
   if(m.hello){$('login').hidden=true;devOn=!!m.dev;if(m.last)apply(m.last,m.now);else tick()}
   if(m.s)apply(m.s,m.now);
   if(m.dev===0){devOn=false;tick()}
   if(m.r)$('conn').textContent='Alat menerima perintah';
+  if(m.cfg){s.cfg=m.cfg;clearTimeout(tunggu.t);$('msg').textContent='';fill()}
+  if(m.diag){clearTimeout(tunggu.t);showDiag(m.diag)}
+  if(m.set){clearTimeout(tunggu.t);$('msg').textContent=m.set.msg;if(m.set.ok)setTimeout(mintaCfg,1500)}
+  if(m.groups){clearTimeout(tunggu.t);showGroups(m.groups.msg)}
   if(m.events)showEv(m.events);
   if(m.test!==undefined)$('tmsg').textContent=m.test==='ok'?'Terkirim ke FCM. Jika HP tidak berbunyi, cek pengaturan suara notifikasi SmartBath.':m.test};
  wsk.onclose=()=>{$('conn').textContent=wsRetry>=2?'Tidak bisa tersambung ke server. Buka Pengaturan untuk memeriksa alamat dan sandi.':'Terputus, menyambung ulang…';setTimeout(connect,Math.min(10000,1000*++wsRetry))};
@@ -200,15 +206,20 @@ if(document.querySelector('link[rel=manifest]')&&'serviceWorker' in navigator){n
  addEventListener('appinstalled',()=>$('pasang').hidden=true)}
 $('f').onsubmit=async e=>{e.preventDefault();const f=e.target,sh=+f.elements.sensorH.value,fh=+f.elements.fullH.value,dr=+f.elements.drop.value,nh=+f.elements.nearH.value;
  if(!(sh>10&&fh>0&&fh<sh-3&&dr>=1))return $('msg').textContent='Cek isian: tinggi air penuh harus lebih kecil dari tinggi sensor (minimal 3 cm) dan turun siaga minimal 1 cm.';
+ if(ON&&!s.cfg)return $('msg').textContent='Pengaturan alat belum termuat, belum bisa menyimpan.';
  if(demo){DE=sh;DF=sh-fh;DR=DF+dr;return $('msg').textContent='Mode simulasi: berlaku di simulasi ini saja, tidak dikirim ke alat.'}
  const d=new URLSearchParams(new FormData(f));d.set('empty',sh);d.set('full',sh-fh);d.set('reset',sh-fh+dr);d.set('near',sh-nh);
+ if(ON){$('msg').textContent='Mengirim ke alat…';wsSend({c:'set',b:d.toString()});return tunggu('msg')}
  try{const r=await fetch('/api/settings',{method:'POST',body:d});$('msg').textContent=await r.text();if(r.ok){filled=0;fail=0}}catch(x){$('msg').textContent='Gagal tersambung.'}};
 $('on').onclick=e=>{e.preventDefault();const u=$('f').url.value;if(u)location.href=u;else $('conn').textContent='Isi URL Worker di Pengaturan dulu'};
 $('find').onclick=async()=>{if(demo)return $('msg').textContent='Hanya bisa di halaman ESP32.';
  $('msg').textContent='Mencari, tunggu sebentar…';
- try{const r=await fetch('/api/groups',{method:'POST',body:new URLSearchParams(new FormData($('f')))});const t=await r.text();if(!r.ok)throw t;const j=JSON.parse(t);if(!j.data)throw j.detail;
- $('groups').replaceChildren(...j.data.map(g=>{const b=document.createElement('button');b.type='button';b.className='alt';b.textContent=g.name;b.onclick=()=>{$('f').group.value=g.id;$('msg').textContent='Grup dipilih, tekan Simpan.'};return b}));$('msg').textContent='Pilih grup.'}
+ if(ON){wsSend({c:'groups',b:new URLSearchParams(new FormData($('f'))).toString()});return tunggu('msg')}
+ try{const r=await fetch('/api/groups',{method:'POST',body:new URLSearchParams(new FormData($('f')))});const t=await r.text();if(!r.ok)throw t;showGroups(t)}
  catch(x){$('msg').textContent='Gagal: '+x}};
+function showGroups(t){try{const j=JSON.parse(t);if(!j.data)throw j.detail;
+ $('groups').replaceChildren(...j.data.map(g=>{const b=document.createElement('button');b.type='button';b.className='alt';b.textContent=g.name;b.onclick=()=>{$('f').group.value=g.id;$('msg').textContent='Grup dipilih, tekan Simpan.'};return b}));$('msg').textContent='Pilih grup.'}
+ catch(x){$('msg').textContent='Gagal: '+(x instanceof SyntaxError?t:x)}}
 const route=()=>{const g=location.hash;$('set').hidden=g!='#pengaturan';$('nt').hidden=g!='#notifikasi';$('cs').hidden=g!='#koneksi';$('home').hidden=['#pengaturan','#notifikasi','#koneksi'].includes(g);$('upd').hidden=g!='#pengaturan'&&g!='#koneksi';if(g=='#notifikasi')loadEv();if(g=='#koneksi'){$('csrv').value=BASE;$('cmsg').textContent=''}};
 addEventListener('hashchange',route);route();$('gear').onclick=()=>location.hash=location.hash=='#pengaturan'?'':'pengaturan';$('bell').onclick=()=>location.hash=location.hash=='#notifikasi'?'':'notifikasi';
 $('ota').onsubmit=e=>{e.preventDefault();if(demo)return $('omsg').textContent='Hanya bisa di halaman ESP32.';
@@ -232,17 +243,26 @@ $('tes').onclick=async()=>{const m=$('tmsg');if(demo)return m.textContent='Hanya
  try{const r=await fetch('/api/test',{method:'POST'});m.textContent=r.ok?'Tes diantrekan: alat mengirim ke server dalam beberapa detik. Cek HP dan riwayat.':'Gagal.';setTimeout(loadEv,6000)}catch(x){m.textContent='Gagal tersambung.'}};
 const SW=['','ECHO tersangkut HIGH','tanpa pantulan','di luar jangkauan'];
 $('dg').onclick=async()=>{const o=$('dgo');if(demo)return o.textContent='Hanya bisa di halaman alat.';o.textContent='Mengukur…';
- try{const d=await(await fetch('/api/diag')).json();
+ if(ON){wsSend({c:'diag'});return tunggu('dgo')}
+ try{showDiag(await(await fetch('/api/diag')).json())}
+ catch(e){o.textContent='Tidak bisa menghubungi alat.'}};
+function showDiag(d){const o=$('dgo');
   const tip=d.idle?'Kaki ECHO terbaca HIGH terus sebelum diukur. Periksa pembagi 1k/2k, korslet, atau salah pin.':d.us==0?'Tidak ada pantulan. Periksa daya 5V sensor, kabel TRIG dan ECHO, dan arah sensor.':(d.cm<2||d.cm>400)?'Pantulan di luar 2-400 cm. Periksa arah sensor dan panjang kabel.':'Sensor berfungsi.';
   o.textContent='ECHO saat diam: '+(d.idle?'HIGH (salah)':'LOW (benar)')+'\nWaktu pantulan: '+d.us+' mikrodetik\nJarak: '+d.cm+' cm\nBacaan berhasil: '+d.ok+', gagal: '+d.bad+'\n'+tip}
- catch(e){o.textContent='Tidak bisa menghubungi alat.'}};
-if(ON){$('gear').onclick=()=>location.hash=location.hash=='#koneksi'?'':'koneksi';
+if(ON){
+ // tampilan sama dengan Lokal. Alamat server, kunci alat, dan IP hanya bisa diubah dari Lokal agar sambungan tidak putus
+ for(const k of['url','key','sip']){const e=$('f').elements[k];e.disabled=true;e.placeholder='hanya bisa diubah lewat Lokal'}
+ for(const e of $('ota').querySelectorAll('input,button'))e.disabled=true;
+ $('omsg').textContent='Upload file manual hanya lewat Lokal. Dari Online pakai tombol Update di atas.';
+ const kb=document.createElement('button');kb.type='button';kb.className='alt';kb.textContent='Koneksi server';kb.onclick=()=>location.hash='koneksi';$('ota').after(kb);
+ addEventListener('hashchange',()=>{if(location.hash=='#pengaturan'){$('msg').textContent='Memuat pengaturan alat…';mintaCfg()}});
+ $('conn').onclick=()=>location.hash='koneksi';
  $('csave').onclick=()=>{const u=$('csrv').value.trim().replace(/\/$/,'');
   if(u&&!/^https?:\/\/[^ ]+$/.test(u))return $('cmsg').textContent='Alamat harus diawali https://';
   if(u)localStorage.w=u;else localStorage.removeItem('w');
   if($('cpw').value)localStorage.k=$('cpw').value;
   $('cmsg').textContent='Tersimpan, menyambung ulang…';location.hash='';location.reload()};
- $('dl').hidden=true;document.querySelector('.sw').innerHTML='<a id="lok">Lokal</a><span class="on">Online</span>';
+ document.querySelector('.sw').innerHTML='<a id="lok">Lokal</a><span class="on">Online</span>';
  if(location.hostname.endsWith('web.app'))$('srv').hidden=false;
  $('go').onclick=()=>{localStorage.k=$('pw').value;if($('srv').value)localStorage.w=$('srv').value.trim().replace(/\/$/,'');location.reload()}}
 if(ON)connect();

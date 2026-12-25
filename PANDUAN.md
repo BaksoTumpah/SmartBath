@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.3, 26 Desember 2026)
+# Panduan SmartBath (versi 16.4, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -149,6 +149,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v16.4: halaman Online sama dengan Lokal: garis hampir penuh tampil, pengaturan dan diagnosa bisa dari jauh (dengan PIN). Alamat server, kunci, IP tetap, dan upload file manual hanya lewat Lokal.
 - v16.3: format APK disesuaikan untuk HP lama (tanda tangan v1 + v2, library dikompres).
 - v16.2: APK jadi satu file universal sehingga bisa dipasang di HP 32-bit.
 - v16.1: pengingat WhatsApp di jam senyap dijarangkan jadi tiap 10 menit (paket gratis Fonnte 1.000 pesan per bulan).
