@@ -70,6 +70,20 @@ long pingUs(bool &idleHigh){
   while(!eDone && millis()-t<30) delay(1);
   return eDone ? (long)(eT1-eT0) : 0;
 }
+// Perkiraan ketinggian untuk tampilan: kelompok sampel terbanyak (selisih 2 cm) dari 12 sampel terakhir.
+// Gema jauh sesaat (permukaan miring karena gelombang) tidak membentuk mayoritas, jadi angka tidak jatuh ke 0%.
+float farV=0; int farN=0;
+float cluster(bool &ok){
+  int best=0; float bm=0;
+  for(int a=0;a<rbn;a++){
+    float c=rb[(rbi-1-a+V)%V]; int n=0; float s=0;      // dari yang terbaru: seri dimenangkan sampel terbaru
+    for(int j=0;j<rbn;j++) if(fabsf(rb[j]-c)<=2.0f){ n++; s+=rb[j]; }
+    if(n>best){ best=n; bm=s/n; }
+  }
+  int need = rbn>=V ? 6 : (rbn/2>3 ? rbn/2 : 3);
+  ok = best>=need;
+  return bm;
+}
 void readSensor(){
   bool ih; long us=pingUs(ih);
   if(us==0){ delay(40); us=pingUs(ih); }        // coba sekali lagi
@@ -84,12 +98,16 @@ void readSensor(){
   tOk=millis(); sensorErr=false;
   if(errSent){ errSent=false; pend&=~8; }
   rb[rbi]=d; rbi=(rbi+1)%V; if(rbn<V) rbn++;
-  // Tampilan: median 5 sampel terakhir lalu dihaluskan ringan. Cepat dan tetap menolak lonjakan.
-  float t5[5]; int k=rbn<5?rbn:5;
-  for(int i=0;i<k;i++) t5[i]=rb[(rbi-1-i+V)%V];
-  std::sort(t5,t5+k); float med=t5[k/2];
-  if(!lvlInit){ dist=med; avg=med; lvlInit=true; }
-  else { dist+=0.5f*(med-dist); avg+=0.08f*(med-avg); }
+  // Tampilan: kelompok sampel terbanyak. Mendekat diterima cepat; tiba-tiba menjauh (>6 cm) harus bertahan 1,5 detik.
+  bool cok; float est=cluster(cok);
+  if(!lvlInit){ if(cok){ dist=est; avg=est; lvlInit=true; } }
+  else if(cok){
+    if(est>dist+6){
+      if(farN==0 || fabsf(est-farV)>3){ farV=est; farN=1; } else farN++;
+      if(farN>=21){ dist=est; farN=0; }
+    } else { farN=0; dist+=0.5f*(est-dist); }
+    avg+=0.08f*(dist-avg);
+  }
   if(rbn<V) return;
   // Alarm: pemungutan suara 12 sampel terakhir. Kebal gelombang dan lonjakan sesaat, bereaksi <1 detik.
   int below=0, above=0, nb=0, na=0;

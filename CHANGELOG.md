@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 15.7
+- Angka ketinggian di dashboard tidak lagi jatuh ke 0% sesaat saat air bergelombang (gema jauh sesaat diabaikan). Alarm tidak berubah.
+
 ## 15.6
 - Update firmware dan aplikasi satu tombol dari GitHub
 - Pulih otomatis: restart jika program macet atau Wi-Fi lama putus (jeda bertahap)
