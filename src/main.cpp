@@ -38,7 +38,7 @@ String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBat
 float nearCm=25; bool nearSent=false;
 volatile uint8_t pend=0;               // bit0 hampir penuh, bit1 penuh, bit2 habis, bit3 sensor
 long sleepSecs=0;                       // dikirim ke server sebelum tidur panjang
-uint32_t evAt[5]={0};
+uint32_t evAt[6]={0};
 int sensWhy=0; uint32_t okCount=0, badCount=0;   // diagnosa sensor
 struct Ev { uint8_t t; uint32_t ms; };
 Ev evlog[20]; int evn=0;
@@ -54,6 +54,9 @@ uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 int ringSec=60, snzMin=2, nearSec=10;   // lama bunyi, jeda snooze, jarak bip "hampir penuh"
 float emgCm=1;                          // naik sekian cm di atas batas penuh = darurat
 bool emergency=false, snoozed=false, nearMute=false;
+// Jam senyap (jam tidur): alarm bunyi sekali, lalu bip berkala + pengingat tiap ULANG_MS sampai dijeda atau air surut
+const uint32_t ULANG_MS=120000;
+bool senyap=false; volatile bool waUlang=false;
 
 // Ukur waktu pantulan dengan interupsi: akurat walau Wi-Fi atau tugas lain sedang sibuk
 volatile uint32_t eT0=0, eT1=0; volatile bool eRise=false, eDone=false;
@@ -118,7 +121,7 @@ void readSensor(){
     if(rb[i]<=nearCm) nb++;
     if(rb[i]>=nearCm+3) na++;
   }
-  if(!full){ if(below>=7){ full=true; waPending=true; catat(1); pend&=~1; } }
+  if(!full){ if(below>=7){ full=true; waUlang=false; waPending=true; catat(1); pend&=~1; } }
   else if(above>=10){ full=false; waPending=false; pend&=~2; }
   if(!nearSent){ if(nb>=7){ nearSent=true; if(!full) catat(0); } }
   else if(na>=10){ nearSent=false; pend&=~1; }
@@ -160,8 +163,8 @@ void cekIsi(){
 WebSocketsClient ws;
 volatile bool wsUp=false, wsForce=false;
 volatile int viewers=0;                  // jumlah penonton online (dari server)
-uint32_t evSent[5]={0}; uint8_t evTries[5]={0};
-static const char* EVN[]={"near","full","empty","sensor","test"};
+uint32_t evSent[6]={0}; uint8_t evTries[6]={0};
+static const char* EVN[]={"near","full","empty","sensor","test","remind"};
 String wsHdr;
 
 void onWs(WStype_t t, uint8_t* p, size_t n){
@@ -176,7 +179,7 @@ void onWs(WStype_t t, uint8_t* p, size_t n){
     i=s.indexOf("\"ack\":\"");
     if(i>=0){
       String e=s.substring(i+7,s.indexOf('"',i+7));
-      for(int k=0;k<5;k++) if(e==EVN[k]){ pend&=~(1<<k); evTries[k]=0; }
+      for(int k=0;k<6;k++) if(e==EVN[k]){ pend&=~(1<<k); evTries[k]=0; }
     }
   }
 }
@@ -198,15 +201,15 @@ void wsTask(void*){
         uint32_t now=millis();
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[448];
-          snprintf(j,sizeof j,"{\"s\":{\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
-            FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
+          char j[480];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
         // peristiwa: ulangi tiap 20 detik sampai dikonfirmasi, menyerah setelah 3 kali atau 10 menit
-        static const int order[]={1,0,2,3,4};
-        for(int a=0;a<5;a++){
+        static const int order[]={1,0,2,3,4,5};
+        for(int a=0;a<6;a++){
           int k=order[a];
           if(!(pend&(1<<k))) continue;
           if(evTries[k]>=3 || now-evAt[k]>600000UL){ pend&=~(1<<k); evTries[k]=0; continue; }
@@ -231,7 +234,7 @@ void waTask(void*){
       if(h.begin(c,"https://api.fonnte.com/send")){
         h.addHeader("Authorization",token);
         h.addHeader("Content-Type","application/x-www-form-urlencoded");
-        int code=h.POST("target="+groupId+"&message=PERINGATAN! Air bak mandi sudah penuh.%0AMatikan alarm: https://bathpintar.web.app");
+        int code=h.POST("target="+groupId+"&message="+(waUlang?"PENGINGAT! Air bak mandi masih penuh.":"PERINGATAN! Air bak mandi sudah penuh.")+"%0AMatikan alarm: https://bathpintar.web.app");
         // Hanya sekali per kejadian, agar tidak spam
         if(code>0) waPending=false;
         h.end();
@@ -399,10 +402,10 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     String g=groupId; g.replace("\"","");
     char j[1024];
-    snprintf(j,sizeof j,"{\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
       "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}}",
-      FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
+      senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{
@@ -411,7 +414,7 @@ void routes(){
     server.send(200,"application/json",j);
   });
   server.on("/api/events",[]{
-    static const char* N[]={"near","full","empty","sensor","test"};
+    static const char* N[]={"near","full","empty","sensor","test","remind"};
     String o="[";
     for(int i=0;i<min(evn,20);i++){
       Ev&e=evlog[(evn-1-i)%20];
@@ -566,18 +569,30 @@ void loop(){
   // bip putus-putus
   bool ring=full && buzOn, tes=chirp && millis()-chirp<60;
   // Snooze: tidak ada yang menekan jeda, bunyi berhenti sebentar lalu mengulang. Tidak berlaku saat darurat.
-  static uint32_t ringT0=0; static bool ringing=false;
-  if(!ring || emergency){ ringing=false; snoozed=false; }
+  static uint32_t ringT0=0, tUlang=0; static bool ringing=false, lastNight=false, lastEm=false;
+  bool night=schOn && inWindow();
+  if(!ring){ ringing=false; snoozed=false; pend&=~32; }
+  else if(night){
+    // bunyi sekali selama ringSec; saat darurat mulai, bunyi sekali lagi; setelah itu senyap (bip berkala)
+    if(!ringing || !lastNight){ ringing=true; ringT0=now; tUlang=now; }
+    else if(emergency && !lastEm) ringT0=now;
+    snoozed = now-ringT0 >= ringSec*1000UL;
+    if(now-tUlang>=ULANG_MS){ tUlang=now; catat(5); waUlang=true; waPending=true; }
+  }
+  else if(emergency){ ringing=false; snoozed=false; }
   else{
-    if(!ringing){ ringing=true; ringT0=now; }
+    if(!ringing || lastNight){ ringing=true; ringT0=now; }
     snoozed = snzMin>0 && (now-ringT0)%((ringSec+snzMin*60)*1000UL) >= ringSec*1000UL;
   }
-  snzLeft = snoozed ? (int)(((ringSec+snzMin*60)*1000UL - (now-ringT0)%((ringSec+snzMin*60)*1000UL))/1000)+1 : 0;
+  lastNight=night; lastEm=emergency;
+  senyap = ring && night && snoozed;
+  snzLeft = (snoozed && !night) ? (int)(((ringSec+snzMin*60)*1000UL - (now-ringT0)%((ringSec+snzMin*60)*1000UL))/1000)+1 : 0;
   if(manualRing && now-manualT0>=ringSec*1000UL){ manualRing=false; wsForce=true; }   // bunyi manual mati sendiri
-  bool loud=(ring && !snoozed) || manualRing, fast=ring && emergency;
+  bool loud=(ring && !snoozed) || manualRing, fast=ring && emergency && !snoozed;
   // Hampir penuh: dua bip pendek tiap nearSec detik
   bool dua=false;
   if(nearSec>0 && nearSent && !full && !nearMute && !sensorErr){ uint32_t x=now%(nearSec*1000UL); dua = x<100 || (x>=200 && x<300); }
+  if(senyap){ uint32_t x=now%((nearSec>0?nearSec:10)*1000UL); dua = x<100 || (x>=200 && x<300); }
   beepNear = nearSec>0 && nearSent && !full && !nearMute && !sensorErr;
   if(passive){                              // sirene naik 500-1700 Hz tiap detik; darurat: dua nada cepat
     if(fast) ledcWriteTone(0,(now%200)<100?2400:1600); else if(loud) ledcWriteTone(0,500+(now%1000)*1.2);

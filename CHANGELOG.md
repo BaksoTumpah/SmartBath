@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 16.0
+- Jam senyap di jam tidur: alarm sekali, lalu bip berkala dan pengingat WhatsApp serta notifikasi tiap 2 menit (perlu update firmware)
+
 ## 15.9
 - Tampilan menyesuaikan laptop, tablet, dan TV
 
