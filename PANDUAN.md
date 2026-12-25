@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 15.8, 25 Desember 2026)
+# Panduan SmartBath (versi 15.9, 25 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -149,6 +149,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v15.9: tampilan halaman menyesuaikan ukuran layar (laptop, tablet, TV).
 - v15.8: bacaan lebih jauh dari dasar bak diabaikan (pastikan "Tinggi sensor dari dasar" sesuai aslinya). Pesan WhatsApp memuat link https://bathpintar.web.app. Web bisa dipasang di layar utama: buka di Chrome, tekan "Pasang SmartBath di layar utama" atau menu titik tiga lalu "Tambahkan ke layar utama".
 - v15.7: angka ketinggian di dashboard tidak lagi jatuh ke 0% sesaat saat air bergelombang. Alarm tidak berubah. Pasang lewat Update firmware.
 - v15.6: tombol "Update firmware dan aplikasi" di Pengaturan (halaman online: di Koneksi server). Alat mengunduh firmware sendiri, aplikasi mengunduh APK lalu meminta konfirmasi pemasangan. Pertama kali, Android meminta izin "pasang aplikasi tidak dikenal". Update ditolak saat air penuh. Alat restart sendiri jika program macet 60 detik, atau Wi-Fi putus 5 menit (berikutnya 10, 20, lalu 30 menit sekali). Versi ini masih harus dipasang manual sekali.

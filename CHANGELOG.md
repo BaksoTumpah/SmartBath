@@ -1,5 +1,8 @@
 # Catatan versi
 
+## 15.9
+- Tampilan menyesuaikan laptop, tablet, dan TV
+
 ## 15.8
 - Pantulan yang lebih jauh dari dasar bak diabaikan (perlu update firmware)
 - Pesan WhatsApp berisi link untuk mematikan alarm
