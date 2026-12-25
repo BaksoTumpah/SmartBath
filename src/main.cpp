@@ -88,7 +88,8 @@ void readSensor(){
   bool ih; long us=pingUs(ih);
   if(us==0){ delay(40); us=pingUs(ih); }        // coba sekali lagi
   float d=us*0.01715f;
-  if(d<2 || d>400){
+  // Lebih jauh dari dasar bak = mustahil: pantulan nyasar (memantul ke dinding karena gelombang), dibuang.
+  if(d<2 || d>400 || d>emptyCm+8){
     sensWhy = ih ? 1 : (us==0 ? 2 : 3); badCount++;
     sensorErr=millis()-tOk>3000;
     if(sensorErr && !errSent){ errSent=true; catat(3); }
@@ -230,7 +231,7 @@ void waTask(void*){
       if(h.begin(c,"https://api.fonnte.com/send")){
         h.addHeader("Authorization",token);
         h.addHeader("Content-Type","application/x-www-form-urlencoded");
-        int code=h.POST("target="+groupId+"&message=PERINGATAN! Air bak mandi sudah penuh.");
+        int code=h.POST("target="+groupId+"&message=PERINGATAN! Air bak mandi sudah penuh.%0AMatikan alarm: https://bathpintar.web.app");
         // Hanya sekali per kejadian, agar tidak spam
         if(code>0) waPending=false;
         h.end();

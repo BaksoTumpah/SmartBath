@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 15.8
+- Pantulan yang lebih jauh dari dasar bak diabaikan (perlu update firmware)
+- Pesan WhatsApp berisi link untuk mematikan alarm
+- Web bisa dipasang di layar utama sebagai SmartBath
+
 ## 15.7
 - Angka ketinggian di dashboard tidak lagi jatuh ke 0% sesaat saat air bergelombang (gema jauh sesaat diabaikan). Alarm tidak berubah.
 

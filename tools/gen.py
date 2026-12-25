@@ -8,7 +8,9 @@ srv = open('tools/server.txt').read().strip()
 # halaman untuk Worker memakai alamatnya sendiri; halaman web.app memakai alamat bawaan
 online_web = online.replace("BASE=localStorage.w||''", "BASE=localStorage.w||'" + srv + "'", 1)
 assert srv in online_web
-open('web/index.html', 'w').write(online_web)
+pwa = ('<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png">'
+       '<link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#0e4f69">')
+open('web/index.html', 'w').write(online_web.replace('<head>', '<head>' + pwa, 1))
 w = open('worker/worker.js').read()
 w = re.sub(r'^const PAGE = .*$', lambda m: 'const PAGE = ' + json.dumps(online) + ';', w, count=1, flags=re.M)
 open('worker/worker.js', 'w').write(w)
