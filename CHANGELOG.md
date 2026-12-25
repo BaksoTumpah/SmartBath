@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 16.3
+
+- Perbaikan: format APK disesuaikan agar lebih mudah dipasang di HP lama. Ukuran unduhan juga lebih kecil.
+
 ## 16.2
 
 - Perbaikan: aplikasi sekarang bisa dipasang di HP Android 32-bit. Satu APK untuk semua HP Android 7 ke atas.

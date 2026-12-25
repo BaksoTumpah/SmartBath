@@ -14,6 +14,9 @@ m = root/'AndroidManifest.xml'
 t = m.read_text().replace('android:label="smartbak"', 'android:label="SmartBath"').replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n<application android:usesCleartextTraffic="true"', 1)
 t = t.replace('</application>', '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="bak_alarm2"/>\n</application>')
 m.write_text(t)
+# kompatibilitas HP lama: library native dikompres dan diekstrak saat pasang; x86 dibuang (tidak lengkap tanpa libflutter)
+g = pathlib.Path('build_app/android/app/build.gradle.kts')
+g.write_text(g.read_text() + '\nandroid { packaging { jniLibs { useLegacyPackaging = true; excludes += listOf("lib/x86/**", "lib/x86_64/**") } } }\n')
 next(root.rglob('MainActivity.kt')).write_text('''package id.smartbak.smartbak
 import android.app.*
 import android.content.pm.PackageInstaller

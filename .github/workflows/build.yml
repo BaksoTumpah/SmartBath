@@ -67,6 +67,11 @@ jobs:
           flutter build apk --release --build-name="$(cat ../app/version.txt)" --build-number=$((3000 + ${{ github.run_number }})) --target-platform android-arm64,android-arm --obfuscate --split-debug-info=build/symbols
           cp build/app/outputs/flutter-apk/app-release.apk ../SmartBath.apk
           for abi in arm64-v8a armeabi-v7a; do unzip -Z1 ../SmartBath.apk | grep -q "^lib/$abi/libflutter.so$" || { echo "APK tidak berisi $abi"; exit 1; }; done
+          # tanda tangani ulang dengan v1 + v2: sebagian pemasang bawaan HP lama menolak APK yang hanya v2
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$SIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true ../SmartBath.apk
+          "$SIGNER" verify -v --min-sdk-version 21 ../SmartBath.apk | grep -q "v1 scheme (JAR signing): true" || { echo "tanda tangan v1 tidak ada"; exit 1; }
+          rm -f ../SmartBath.apk.idsig
           cp ../SmartBath.apk ../SmartBath-arm32.apk   # nama lama, masih diminta updater aplikasi 15.6 - 16.1 di HP 32-bit
       - name: Simpan log
         if: always()

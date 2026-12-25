@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.2, 25 Desember 2026)
+# Panduan SmartBath (versi 16.3, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -149,6 +149,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v16.3: format APK disesuaikan untuk HP lama (tanda tangan v1 + v2, library dikompres).
 - v16.2: APK jadi satu file universal sehingga bisa dipasang di HP 32-bit.
 - v16.1: pengingat WhatsApp di jam senyap dijarangkan jadi tiap 10 menit (paket gratis Fonnte 1.000 pesan per bulan).
 - v16.0: jam senyap. Berlaku jika "Pakai jadwal" dicentang dan jam sekarang di antara "Mulai tidur" dan "Bangun". Saat penuh, buzzer bunyi selama "Lama bunyi sebelum snooze", lalu bip 2 kali tiap "Bip saat hampir penuh" (10 detik jika 0). Notifikasi HP mengingatkan tiap 2 menit dan WhatsApp tiap 10 menit sampai Jeda alarm ditekan atau air surut. Jika air terus naik (darurat), bunyi panjang diulang sekali. Alat tetap deep sleep, jadi deteksi bisa terlambat sampai "Cek air tiap (menit)".
