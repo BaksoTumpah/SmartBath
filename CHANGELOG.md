@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 16.2
+
+- Perbaikan: aplikasi sekarang bisa dipasang di HP Android 32-bit. Satu APK untuk semua HP Android 7 ke atas.
+
 ## 16.1
 - Pengingat WhatsApp di jam senyap jadi tiap 10 menit agar kuota hemat (perlu update firmware)
 

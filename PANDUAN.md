@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.1, 25 Desember 2026)
+# Panduan SmartBath (versi 16.2, 25 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -62,7 +62,7 @@ Repo `BaksoTumpah/SmartBath` sudah berisi semua kode. Buka **Settings > Secrets 
 | `ANDROID_KEYSTORE_B64` | isi berkas keystore (base64) agar update APK bisa menimpa versi lama |
 
 Lalu tab **Actions > build > Run workflow**. Tunggu semua job hijau (belasan menit). Hasilnya:
-- **Releases > Versi terbaru**: `SmartBath.apk` (HP 64-bit, hampir semua HP; jika gagal terpasang coba `SmartBath-arm32.apk`), `firmware-merged.bin` (pemasangan PERTAMA), `firmware-ota.bin` (update).
+- **Releases > Versi terbaru**: `SmartBath.apk` (satu file untuk semua HP Android 7 ke atas, 64-bit maupun 32-bit), `firmware-merged.bin` (pemasangan PERTAMA), `firmware-ota.bin` (update).
 - Server otomatis terpasang. Alamatnya: Cloudflare > Workers & Pages > **smartbath** (atau di log job `worker`): `https://smartbath.NAMAMU.workers.dev`. Buka di Chrome, harus muncul halaman SmartBath.
 Repo ini publik: jangan pernah mengunggah file private key sebagai file, dan ganti PIN bawaan di bagian 8.
 
@@ -149,6 +149,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v16.2: APK jadi satu file universal sehingga bisa dipasang di HP 32-bit.
 - v16.1: pengingat WhatsApp di jam senyap dijarangkan jadi tiap 10 menit (paket gratis Fonnte 1.000 pesan per bulan).
 - v16.0: jam senyap. Berlaku jika "Pakai jadwal" dicentang dan jam sekarang di antara "Mulai tidur" dan "Bangun". Saat penuh, buzzer bunyi selama "Lama bunyi sebelum snooze", lalu bip 2 kali tiap "Bip saat hampir penuh" (10 detik jika 0). Notifikasi HP mengingatkan tiap 2 menit dan WhatsApp tiap 10 menit sampai Jeda alarm ditekan atau air surut. Jika air terus naik (darurat), bunyi panjang diulang sekali. Alat tetap deep sleep, jadi deteksi bisa terlambat sampai "Cek air tiap (menit)".
 - v15.9: tampilan halaman menyesuaikan ukuran layar (laptop, tablet, TV).

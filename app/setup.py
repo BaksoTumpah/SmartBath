@@ -59,7 +59,7 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION") val kini = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
                 if (versi(baru) <= versi(kini)) pesan = "Aplikasi sudah versi terbaru ($kini)."
                 else {
-                    val file = if (Build.SUPPORTED_64_BIT_ABIS.isEmpty()) "SmartBath-arm32.apk" else "SmartBath.apk"
+                    val file = "SmartBath.apk"
                     val pi = packageManager.packageInstaller
                     val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL))
                     pi.openSession(id).use { s ->
