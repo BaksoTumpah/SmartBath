@@ -1,6 +1,6 @@
 // Dijalankan aplikasi di setiap halaman: tab Lokal/Online diteruskan ke aplikasi; tautan unduh APK diganti tombol alamat
 (function(){
-  document.querySelectorAll('.dl').forEach(function(e){e.remove()});
+  document.querySelectorAll('.dl').forEach(function(e){e.hidden=true});
   var home=document.getElementById('home'), ver=home&&home.querySelector('.ver');
   if(ver&&!document.getElementById('appaddr')){
     var b=document.createElement('button'); b.id='appaddr'; b.className='alt'; b.textContent='Alamat alat dan suara notifikasi';

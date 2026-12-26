@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 17.3
+
+- Perbaikan penting: di aplikasi Android, sebagian isian Pengaturan menampilkan nilai bawaan, bukan nilai dari alat.
+- Tombol unduh aplikasi dipindah ke bagian atas di semua website; tidak tampil di dalam aplikasi.
+
 ## 17.2
 
 - Perbaikan: di mode online, tombol "Matikan bot WhatsApp saja" tidak muncul di menu daya.
