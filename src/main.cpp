@@ -40,6 +40,8 @@ bool full=false, buzOn=true, sensorErr=false, serverUp=false;
 volatile bool waPending=false;
 String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk";
 float nearCm=25; bool nearSent=false;
+int tundaSec=5;                        // air harus bertahan sekian detik sebelum notifikasi dikirim (buzzer tetap langsung)
+uint32_t tahanPenuh=0, tahanHampir=0; bool kirimPenuh=false, kirimHampir=false;
 volatile uint8_t pend=0;               // bit0 hampir penuh, bit1 penuh, bit2 habis, bit3 sensor
 long sleepSecs=0;                       // dikirim ke server sebelum tidur panjang
 uint32_t evAt[6]={0};
@@ -125,10 +127,16 @@ void readSensor(){
     if(rb[i]<=nearCm) nb++;
     if(rb[i]>=nearCm+3) na++;
   }
-  if(!full){ if(below>=7){ full=true; waUlang=false; waPending=true; catat(1); pend&=~1; } }
+  if(!full){ if(below>=7){ full=true; kirimPenuh=false; pend&=~1; } }
   else if(above>=10){ full=false; waPending=false; pend&=~2; }
-  if(!nearSent){ if(nb>=7){ nearSent=true; if(!full) catat(0); } }
+  if(!nearSent){ if(nb>=7){ nearSent=true; kirimHampir=false; } }
   else if(na>=10){ nearSent=false; pend&=~1; }
+  // Konfirmasi: benda yang lewat sebentar membunyikan buzzer, tetapi tidak mengirim notifikasi HP atau WhatsApp.
+  // Hitungan jalan selama mayoritas sampel masih di batas; gelombang (sebagian sampel lepas) tidak mengulang hitungan.
+  if(below>=7){ if(!tahanPenuh) tahanPenuh=millis(); } else if(below<=2) tahanPenuh=0;
+  if(nb>=7){ if(!tahanHampir) tahanHampir=millis(); } else if(nb<=2) tahanHampir=0;
+  if(full && !kirimPenuh && tahanPenuh && millis()-tahanPenuh>=tundaSec*1000UL){ kirimPenuh=true; waUlang=false; waPending=true; catat(1); }
+  if(nearSent && !kirimHampir && tahanHampir && millis()-tahanHampir>=tundaSec*1000UL){ kirimHampir=true; if(!full) catat(0); }
   // Air habis: pernah ada air lebih dari 12 cm, lalu tinggi 3 cm atau kurang selama 10 detik
   float hgt=emptyCm-avg;
   if(hgt>12){ hadWater=true; emptyN=0; }
@@ -415,10 +423,10 @@ void goSleep(bool announce=false){
 
 String cfgJson(){
   String g=groupId; g.replace("\"","");
-  char j[640];
+  char j[700];
   snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f}",
-    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm);
+    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d}",
+    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec);
   return j;
 }
 String diagJson(){
@@ -454,6 +462,7 @@ template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool&
       nearSec=constrain(arg("nsec").toInt(),0,120); emgCm=constrain(arg("emg").toFloat(),0.0f,10.0f);
       pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
     }
+    if(ada("tnd")){ tundaSec=constrain(arg("tnd").toInt(),0,60); pref.putInt("td",tundaSec); }
     float nr=arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
     apkUrl=arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
     groupId=arg("group"); pref.putString("gr",groupId);
@@ -601,7 +610,7 @@ void setup(){
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
-  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1);
+  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
@@ -613,7 +622,7 @@ void setup(){
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
     if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; waPending=true; catat(1); if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
+      dist=d; full=true; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
@@ -660,8 +669,8 @@ void loop(){
     if(!ringing || !lastNight){ ringing=true; ringT0=now; tUlang=now; tWa=now; }
     else if(emergency && !lastEm) ringT0=now;
     snoozed = now-ringT0 >= ringSec*1000UL;
-    if(now-tUlang>=ULANG_MS){ tUlang=now; catat(5); }
-    if(now-tWa>=ULANG_WA_MS){ tWa=now; waUlang=true; waPending=true; }
+    if(kirimPenuh && now-tUlang>=ULANG_MS){ tUlang=now; catat(5); }
+    if(kirimPenuh && now-tWa>=ULANG_WA_MS){ tWa=now; waUlang=true; waPending=true; }
   }
   else if(emergency){ ringing=false; snoozed=false; }
   else{

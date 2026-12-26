@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 16.6
+
+- Benda yang lewat sebentar di bawah sensor tidak lagi mengirim notifikasi HP atau WhatsApp. Lama tunggu bisa diatur (bawaan 5 detik).
+
 ## 16.5
 
 - Tombol jeda bisa diganti sensor sentuh TTP223. Dikenali otomatis saat alat dinyalakan.
