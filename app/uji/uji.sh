@@ -67,9 +67,9 @@ for i in $(seq 1 30); do adb logcat -d -s SmartBath | grep -q "langganan notifik
 adb logcat -d -s SmartBath | grep "langganan notifikasi" || { echo "GAGAL: tidak ada jawaban pendaftaran notifikasi"; diag; exit 1; }
 adb logcat -d -s SmartBath | grep -q "langganan notifikasi: true" || { echo "GAGAL: pendaftaran notifikasi ditolak"; exit 1; }
 echo "== pengaturan, lalu tombol kembali Android"
-benar "document.getElementById('appaddr') && !document.querySelector('.dl')"
+benar "document.getElementById('appaddr') && !document.querySelector('.dl:not([hidden])')"
 js "document.getElementById('gear').click()" >/dev/null
-benar "!document.getElementById('set').hidden && document.getElementById('f').elements.bak.value=='55'"; foto 2-pengaturan
+benar "!document.getElementById('set').hidden && document.getElementById('f').elements.bak.value=='55' && document.getElementById('f').elements.ring.value=='77'"; foto 2-pengaturan
 adb shell input keyevent 4; benar "!document.getElementById('home').hidden && location.hash.length<2"; hidup
 echo "== dialog alamat"
 diam
