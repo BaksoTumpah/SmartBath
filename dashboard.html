@@ -291,6 +291,8 @@ if(ON){
  document.querySelector('.sw').innerHTML='<a id="lok">Lokal</a><span class="on">Online</span>';
  if(location.hostname.endsWith('web.app'))$('srv').hidden=false;
  $('go').onclick=()=>{localStorage.k=$('pw').value;if($('srv').value)localStorage.w=$('srv').value.trim().replace(/\/$/,'');location.reload()}}
+// aplikasi: sebelum server mengirim data, tandai tidak tersambung (render() menggantinya saat data tiba)
+if(ON&&window.App){document.body.classList.add('putus');putus()}
 if(ON)connect();
 poll();
 </script></body></html>
