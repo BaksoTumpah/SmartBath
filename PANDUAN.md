@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.6, 26 Desember 2026)
+# Panduan SmartBath (versi 16.7, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -151,6 +151,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v16.7: alarm hampir penuh dan penuh dijeda otomatis jika air tidak naik (bawaan 20 detik). Di atas batas overload (bawaan 47 cm) alarm hanya bisa dijeda manual.
 - v16.6: notifikasi HP dan WhatsApp baru dikirim jika air bertahan di batas selama "Tunggu sebelum kirim notifikasi" (bawaan 5 detik). Buzzer tetap langsung bunyi.
 - v16.5: mendukung sensor sentuh TTP223 sebagai tombol jeda (dikenali otomatis).
 - v16.4: halaman Online sama dengan Lokal: garis hampir penuh tampil, pengaturan dan diagnosa bisa dari jauh (dengan PIN). Alamat server, kunci, IP tetap, dan upload file manual hanya lewat Lokal.

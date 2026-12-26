@@ -60,6 +60,9 @@ uint32_t tSense=0, tOk=0, tWifi=0, tDown=0;
 int ringSec=60, snzMin=2, nearSec=10;   // lama bunyi, jeda snooze, jarak bip "hampir penuh"
 float emgCm=1;                          // naik sekian cm di atas batas penuh = darurat
 bool emergency=false, snoozed=false, nearMute=false;
+int tenangSec=20;                       // alarm dijeda otomatis jika air tidak naik selama ini (0 = mati)
+float ovrCm=47;                         // tinggi air di atas ini = overload: tidak pernah dijeda otomatis
+bool lebih=false, otomatis=false;
 // Jam senyap (jam tidur): alarm bunyi sekali, lalu bip berkala + pengingat tiap ULANG_MS sampai dijeda atau air surut
 const uint32_t ULANG_MS=120000, ULANG_WA_MS=600000;   // notifikasi HP 2 menit, WhatsApp 10 menit (hemat kuota)
 bool senyap=false; volatile bool waUlang=false;
@@ -92,6 +95,23 @@ float cluster(bool &ok){
   int need = rbn>=V ? 6 : (rbn/2>3 ? rbn/2 : 3);
   ok = best>=need;
   return bm;
+}
+// Selagi alarm bunyi, tinggi air dicatat tiap detik. Tidak naik selama tenangSec (atau turun) = keran sudah ditutup,
+// jadi alarm dijeda sendiri. Bunyi lagi jika air naik "rise" cm atau masuk overload.
+void jedaOtomatis(float tinggi){
+  static float r[61]; static int n=0; static uint32_t t=0; static bool penuhLalu=false;
+  bool penuh = full && buzOn && !lebih, hampir = !full && nearSent && !nearMute && nearSec>0;
+  if(tenangSec<=0 || sensorErr || !(penuh||hampir) || penuh!=penuhLalu){ n=0; penuhLalu=penuh; t=millis(); return; }
+  if(millis()-t<1000) return;
+  t=millis();
+  int w=tenangSec+1;
+  if(n>=w){ for(int i=0;i<w-1;i++) r[i]=r[i+1]; n=w-1; }
+  r[n++]=tinggi;
+  if(n<w) return;
+  float awal=(r[0]+r[1]+r[2])/3, akhir=(r[n-1]+r[n-2]+r[n-3])/3;
+  if(akhir-awal>=0.3f) return;          // masih naik
+  if(penuh){ buzOn=false; refDist=avg; otomatis=true; } else nearMute=true;
+  n=0;
 }
 void readSensor(){
   bool ih; long us=pingUs(ih);
@@ -145,6 +165,12 @@ void readSensor(){
   // Darurat: air terus naik melewati batas penuh. Membatalkan jeda dan snooze sekali saat mulai.
   if(full && emgCm>0 && avg<=fullCm-emgCm){ if(!emergency){ emergency=true; buzOn=true; } }
   else if(!full || emgCm<=0 || avg>fullCm-emgCm+0.5f) emergency=false;
+  // Overload: di atas batas ini alarm dihidupkan lagi, tanpa snooze, dan hanya bisa dijeda manual
+  float tinggi=emptyCm-avg;
+  float ovr=max(ovrCm,emptyCm-fullCm+0.5f);    // batas overload selalu di atas batas penuh
+  if(full && tinggi>ovr){ if(!lebih){ lebih=true; buzOn=true; } }
+  else if(!full || tinggi<=ovr-0.5f) lebih=false;
+  jedaOtomatis(tinggi);
   if(!nearSent) nearMute=false;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
   else if(!buzOn){
@@ -219,9 +245,9 @@ void wsTask(void*){
         if(adaBalasan){ ws.sendTXT(balasan); balasan=""; adaBalasan=false; }
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[520];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm);
+          char j[560];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -423,10 +449,10 @@ void goSleep(bool announce=false){
 
 String cfgJson(){
   String g=groupId; g.replace("\"","");
-  char j[700];
+  char j[760];
   snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d}",
-    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec);
+    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f}",
+    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm);
   return j;
 }
 String diagJson(){
@@ -462,6 +488,8 @@ template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool&
       nearSec=constrain(arg("nsec").toInt(),0,120); emgCm=constrain(arg("emg").toFloat(),0.0f,10.0f);
       pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
     }
+    if(ada("tng")){ int v=arg("tng").toInt(); tenangSec=v<=0?0:constrain(v,5,60); pref.putInt("tg",tenangSec); }
+    if(ada("ovr")){ float v=arg("ovr").toFloat(); if(v>emptyCm-fullCm && v<emptyCm){ ovrCm=v; pref.putFloat("ov",v); } }
     if(ada("tnd")){ tundaSec=constrain(arg("tnd").toInt(),0,60); pref.putInt("td",tundaSec); }
     float nr=arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
     apkUrl=arg("apk"); apkUrl.replace("\"",""); pref.putString("apk",apkUrl);
@@ -527,9 +555,9 @@ void routes(){
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     char j[1024];
-    snprintf(j,sizeof j,"{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":%s}",
-      senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
+      lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
@@ -610,7 +638,7 @@ void setup(){
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
-  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5);
+  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
@@ -664,7 +692,7 @@ void loop(){
   static uint32_t ringT0=0, tUlang=0, tWa=0; static bool ringing=false, lastNight=false, lastEm=false;
   bool night=schOn && inWindow();
   if(!ring){ ringing=false; snoozed=false; pend&=~32; }
-  else if(night){
+  else if(night && !lebih){
     // bunyi sekali selama ringSec; saat darurat mulai, bunyi sekali lagi; setelah itu senyap (bip berkala)
     if(!ringing || !lastNight){ ringing=true; ringT0=now; tUlang=now; tWa=now; }
     else if(emergency && !lastEm) ringT0=now;
@@ -672,12 +700,13 @@ void loop(){
     if(kirimPenuh && now-tUlang>=ULANG_MS){ tUlang=now; catat(5); }
     if(kirimPenuh && now-tWa>=ULANG_WA_MS){ tWa=now; waUlang=true; waPending=true; }
   }
-  else if(emergency){ ringing=false; snoozed=false; }
+  else if(emergency || lebih){ ringing=false; snoozed=false; }
   else{
     if(!ringing || lastNight){ ringing=true; ringT0=now; }
     snoozed = snzMin>0 && (now-ringT0)%((ringSec+snzMin*60)*1000UL) >= ringSec*1000UL;
   }
   lastNight=night; lastEm=emergency;
+  if(buzOn) otomatis=false;
   senyap = ring && night && snoozed;
   snzLeft = (snoozed && !night) ? (int)(((ringSec+snzMin*60)*1000UL - (now-ringT0)%((ringSec+snzMin*60)*1000UL))/1000)+1 : 0;
   if(manualRing && now-manualT0>=ringSec*1000UL){ manualRing=false; wsForce=true; }   // bunyi manual mati sendiri

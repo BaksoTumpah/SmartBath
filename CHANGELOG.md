@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 16.7
+
+- Alarm dijeda otomatis jika air menetap atau turun.
+- Batas overload (bawaan 47 cm): alarm hanya bisa dijeda manual.
+
 ## 16.6
 
 - Benda yang lewat sebentar di bawah sensor tidak lagi mengirim notifikasi HP atau WhatsApp. Lama tunggu bisa diatur (bawaan 5 detik).
