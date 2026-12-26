@@ -27,6 +27,10 @@ hidup(){
 }
 
 adb root; adb wait-for-device
+# emulator CI lambat: sembunyikan dialog "isn't responding" milik sistem agar tidak menutupi aplikasi
+adb shell settings put global hide_error_dialogs 1
+sleep 45
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true
 adb install lama.apk
 D=/data/data/$P
 cat > prefs.xml <<X
