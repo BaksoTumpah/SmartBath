@@ -41,6 +41,11 @@ float emptyCm=63, fullCm=20, resetCm=25, dist=63;
 bool otaOk=false;
 bool full=false, buzOn=true, sensorErr=false, serverUp=false;
 volatile bool waPending=false;
+// Isi pesan bot WhatsApp (bisa diganti di Pengaturan, maksimal 600 byte) dan saklar bot
+#define WA1_BAWAAN "PERINGATAN! Air bak mandi sudah penuh.\nMatikan alarm: https://bathpintar.web.app"
+#define WA2_BAWAAN "PENGINGAT! Air bak mandi masih penuh.\nMatikan alarm: https://bathpintar.web.app"
+char wa1[601]=WA1_BAWAAN, wa2[601]=WA2_BAWAAN;
+volatile bool waMati=false;
 String token, groupId, url, key, apkUrl="https://github.com/BaksoTumpah/SmartBath/releases/latest/download/SmartBath.apk";
 float nearCm=25; bool nearSent=false;
 int tundaSec=5;                        // air harus bertahan sekian detik sebelum notifikasi dikirim (buzzer tetap langsung)
@@ -248,9 +253,9 @@ void wsTask(void*){
         if(adaBalasan){ ws.sendTXT(balasan); balasan=""; adaBalasan=false; }
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[640];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm);
+          char j[660];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f,\"wm\":%d}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm,waMati);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -272,16 +277,23 @@ void wsTask(void*){
   }
 }
 
+String kodeUrl(const char* t){
+  static const char H[]="0123456789ABCDEF"; String o; o.reserve(strlen(t)*3);
+  for(;*t;t++){ uint8_t c=*t;
+    if(isalnum(c)||c=='-'||c=='_'||c=='.') o+=(char)c; else { o+='%'; o+=H[c>>4]; o+=H[c&15]; } }
+  return o;
+}
 void waTask(void*){
   for(;;){
     static uint32_t lw=0;
+    if(waMati) waPending=false;          // bot dimatikan: jangan simpan pesan untuk dikirim belakangan
     if(waPending && millis()-lw>2000 && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){ lw=millis();
       WiFiClientSecure c; c.setInsecure();
       HTTPClient h;
       if(h.begin(c,"https://api.fonnte.com/send")){
         h.addHeader("Authorization",token);
         h.addHeader("Content-Type","application/x-www-form-urlencoded");
-        int code=h.POST("target="+groupId+"&message="+(waUlang?"PENGINGAT! Air bak mandi masih penuh.":"PERINGATAN! Air bak mandi sudah penuh.")+"%0AMatikan alarm: https://bathpintar.web.app");
+        int code=h.POST("target="+kodeUrl(groupId.c_str())+"&message="+kodeUrl(waUlang?wa2:wa1));
         // Hanya sekali per kejadian, agar tidak spam
         if(code>0) waPending=false;
         h.end();
@@ -410,11 +422,15 @@ void matiTotal(){
   else esp_sleep_enable_timer_wakeup(30*1000000ULL);   // sensor basah: cek lagi 30 detik, jangan sampai tidak bisa dibangunkan
   esp_deep_sleep_start();
 }
-// aksi: "mati" (daya), "bisu" (buzzer saja), "bunyi" (buzzer hidup lagi)
+// aksi: "mati" (daya), "bisu" (buzzer saja), "bunyi" (buzzer hidup lagi), "wamati"/"wahidup" (bot WhatsApp)
 extern volatile bool wsForce;
+const char* pesanDaya(const String& a){
+  return a=="mati"?"Alat dimatikan.":a=="bisu"?"Buzzer dimatikan.":a=="wamati"?"Bot WhatsApp dimatikan.":a=="wahidup"?"Bot WhatsApp dihidupkan.":"Buzzer dihidupkan.";
+}
 bool aksiDaya(const String& a){
   if(a=="mati") mintaMati=millis()|1;
   else if(a=="bisu" || a=="bunyi"){ bisu=a=="bisu"; pref.putBool("bs",bisu); }
+  else if(a=="wamati" || a=="wahidup"){ waMati=a=="wamati"; pref.putBool("wm",waMati); if(waMati) waPending=false; }
   else return false;
   wsForce=true; return true;
 }
@@ -465,13 +481,25 @@ void goSleep(bool announce=false){
   esp_deep_sleep_start();
 }
 
+String teksWa(const char* t){ String o=t; o.replace("\\","\\\\"); o.replace("\"","\\\""); o.replace("\n","\\n"); return "\""+o+"\""; }
+// Rapikan isi pesan dari pengaturan: buang karakter kendali, potong di batas huruf UTF-8, kosong = pesan bawaan
+void setelWa(char* tujuan,const String& t,const char* bawaan){
+  String o; o.reserve(t.length());
+  for(unsigned i=0;i<t.length();i++){ char c=t[i]; if(c=='\r') continue; o+=((uint8_t)c<32 && c!='\n')?' ':c; }
+  o.trim();
+  unsigned n=o.length();
+  if(n>600){ n=600; while(n>0 && (o[n]&0xC0)==0x80) n--; }
+  if(!n){ strlcpy(tujuan,bawaan,601); return; }
+  memcpy(tujuan,o.c_str(),n); tujuan[n]=0;
+}
 String cfgJson(){
   String g=groupId; g.replace("\"","");
   char j[800];
   snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
     "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f,\"bak\":%.0f}",
     emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm,bakCm);
-  return j;
+  String o=j; o.remove(o.length()-1);
+  return o+",\"wa1\":"+teksWa(wa1)+",\"wa2\":"+teksWa(wa2)+"}";
 }
 String diagJson(){
   bool ih; long us=pingUs(ih); char j[160];
@@ -507,6 +535,8 @@ template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool&
       pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
     }
     if(ada("tng")){ int v=arg("tng").toInt(); tenangSec=v<=0?0:constrain(v,5,60); pref.putInt("tg",tenangSec); }
+    if(ada("wa1")){ setelWa(wa1,arg("wa1"),WA1_BAWAAN); pref.putString("w1",wa1); }
+    if(ada("wa2")){ setelWa(wa2,arg("wa2"),WA2_BAWAAN); pref.putString("w2",wa2); }
     if(ada("bak")){ float v=arg("bak").toFloat(); if(v>=10 && v<=200){ bakCm=v; pref.putFloat("bk",v); } }
     if(ada("ovr")){ float v=arg("ovr").toFloat(); if(v>emptyCm-fullCm && v<emptyCm){ ovrCm=v; pref.putFloat("ov",v); } }
     if(ada("tnd")){ tundaSec=constrain(arg("tnd").toInt(),0,60); pref.putInt("td",tundaSec); }
@@ -555,12 +585,13 @@ void prosesJauh(){
     if(salah>=5 && millis()-kunci<600000UL) m="Terlalu banyak PIN salah. Coba lagi 10 menit lagi.";
     else{
       if(salah>=5) salah=0;
-      if(daya && paramForm(b,"a")=="bunyi"){ aksiDaya("bunyi"); m="Buzzer dihidupkan."; kode=200; }
+      String a=daya?paramForm(b,"a"):String();
+      if(a=="bunyi" || a=="wahidup"){ aksiDaya(a); m=pesanDaya(a); kode=200; }
       else if(paramForm(b,"pin")!=pinCode){ m="PIN salah."; if(++salah>=5) kunci=millis(); }
       else{
         salah=0;
         if(set) m=simpanCfg([&](const char* n){ return paramForm(b,n); },[&](const char* n){ bool a; paramForm(b,n,&a); return a; },true,kode,restart);
-        else if(daya){ String a=paramForm(b,"a"); if(aksiDaya(a)){ kode=200; m=a=="mati"?"Alat dimatikan.":"Buzzer dimatikan."; } else m="Perintah tidak dikenal."; }
+        else if(daya){ if(aksiDaya(a)){ kode=200; m=pesanDaya(a); } else m="Perintah tidak dikenal."; }
         else if(full || !token.length()) m="Simpan token dulu, dan coba saat bak tidak penuh.";
         else{ fonnte("fetch-group"); m=fonnte("get-whatsapp-group"); kode=200; }
       }
@@ -577,9 +608,9 @@ void routes(){
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     char j[1024];
     snprintf(j,sizeof j,"{\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
-      "\"cfg\":%s}",
-      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
-    server.send(200,"application/json",j);
+      "\"wm\":%d,\"cfg\":",
+      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,waMati);
+    server.send(200,"application/json",String(j)+cfgJson()+"}");
   });
   server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
   server.on("/api/events",[]{
@@ -595,9 +626,9 @@ void routes(){
   server.on("/api/test",HTTP_POST,[]{ catat(4); server.send(200,"text/plain","OK"); });
   server.on("/api/daya",HTTP_POST,[]{
     String a=server.arg("a");
-    if(a!="bunyi" && server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
+    if(a!="bunyi" && a!="wahidup" && server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
     if(!aksiDaya(a)){ server.send(400,"text/plain","Perintah tidak dikenal."); return; }
-    server.send(200,"text/plain",a=="mati"?"Alat dimatikan.":a=="bisu"?"Buzzer dimatikan.":"Buzzer dihidupkan.");
+    server.send(200,"text/plain",pesanDaya(a));
   });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });
   server.on("/api/ring",HTTP_POST,[]{ toggleRing(); server.send(200,"text/plain","OK"); });
@@ -674,6 +705,7 @@ void setup(){
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
   ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); bisu=pref.getBool("bs",false); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47); bakCm=pref.getFloat("bk",50);
+  setelWa(wa1,pref.getString("w1",""),WA1_BAWAAN); setelWa(wa2,pref.getString("w2",""),WA2_BAWAAN); waMati=pref.getBool("wm",false);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }

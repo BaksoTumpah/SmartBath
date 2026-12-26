@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 17.1
+
+- Isi pesan bot WhatsApp bisa diganti di Pengaturan.
+- Tombol daya: opsi mematikan bot WhatsApp saja.
+
 ## 17.0
 
 - Aplikasi Android ditulis ulang dengan Kotlin: ukuran jauh lebih kecil, tetap untuk HP 64-bit dan 32-bit.
