@@ -6,7 +6,13 @@ mkdir -p hasil
 foto(){ adb exec-out screencap -p > "hasil/$1.png"; }
 # hasil ditulis ke berkas dulu: grep -q yang berhenti cepat di pipa dianggap gagal oleh pipefail
 ui(){ adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; { adb shell cat /sdcard/u.xml 2>/dev/null || true; } | tr '>' '\n' > hasil/ui.xml; }
-ada(){ for i in $(seq 1 15); do ui; grep -qF "$1" hasil/ui.xml && return 0; sleep 2; done; echo "GAGAL: '$1' tidak tampil"; foto gagal; return 1; }
+diag(){
+  echo "--- teks di layar"; grep -oE '(text|content-desc)="[^"]+"' hasil/ui.xml | head -60 || true
+  echo "--- permintaan ke alat"; head -20 hasil/lokal.log || true
+  echo "--- ke server"; head -10 hasil/online.log || true
+  echo "--- log aplikasi"; adb logcat -d | grep -E "chromium|AndroidRuntime|CONSOLE|smartbak|FirebaseApp|FirebaseMessaging" | tail -40 || true
+}
+ada(){ for i in $(seq 1 15); do ui; grep -qF "$1" hasil/ui.xml && return 0; sleep 2; done; echo "GAGAL: '$1' tidak tampil"; foto gagal; diag; return 1; }
 ketuk(){
   ada "$1"
   read -r x y < <(grep -m1 -F "$1" hasil/ui.xml | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
