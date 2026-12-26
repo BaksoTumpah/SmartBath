@@ -175,10 +175,13 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    @SuppressLint("MissingSuperCall")
     override fun onBackPressed() {
         // dari Pengaturan/Notifikasi kembali ke beranda dulu
-        if (web.url?.substringAfter('#', "").isNullOrEmpty()) { @Suppress("DEPRECATION") super.onBackPressed() }
-        else web.evaluateJavascript("location.hash=''", null)
+        // tanyakan ke halaman sendiri: true berarti sedang di halaman dalam dan sudah dikembalikan
+        web.evaluateJavascript("(function(){if(location.hash.length<2)return false;location.hash='';return true})()") {
+            if (it != "true") finish()
+        }
     }
 
     private fun pesan(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()

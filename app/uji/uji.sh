@@ -7,6 +7,8 @@ foto(){ adb exec-out screencap -p > "hasil/$1.png"; }
 # hasil ditulis ke berkas dulu: grep -q yang berhenti cepat di pipa dianggap gagal oleh pipefail
 ui(){ adb shell rm -f /sdcard/u.xml; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; { adb shell cat /sdcard/u.xml 2>/dev/null || true; } | tr '>' '\n' > hasil/ui.xml; }
 diag(){
+  echo "--- jendela aktif"; adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true; adb shell pidof $P || echo "proses tidak ada"
+  echo "--- uiautomator"; adb shell uiautomator dump /sdcard/d.xml 2>&1 | tail -3 || true
   echo "--- teks di layar"; grep -oE '(text|content-desc)="[^"]+"' hasil/ui.xml | head -60 || true
   echo "--- permintaan ke alat"; head -20 hasil/lokal.log || true
   echo "--- ke server"; head -10 hasil/online.log || true
