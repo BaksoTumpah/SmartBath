@@ -62,6 +62,10 @@ benar "document.getElementById('conn').textContent=='Lokal, tersambung'"
 foto 1-lokal; hidup
 grep -q "REQ /api/status" hasil/lokal.log
 if grep -qE "^REQ / $" hasil/lokal.log; then echo "GAGAL: halaman lokal diambil dari alat"; exit 1; fi
+echo "== pendaftaran notifikasi"
+for i in $(seq 1 30); do adb logcat -d -s SmartBath | grep -q "langganan notifikasi" && break; sleep 3; done
+adb logcat -d -s SmartBath | grep "langganan notifikasi" || { echo "GAGAL: tidak ada jawaban pendaftaran notifikasi"; diag; exit 1; }
+adb logcat -d -s SmartBath | grep -q "langganan notifikasi: true" || { echo "GAGAL: pendaftaran notifikasi ditolak"; exit 1; }
 echo "== pengaturan, lalu tombol kembali Android"
 benar "document.getElementById('appaddr') && !document.querySelector('.dl')"
 js "document.getElementById('gear').click()" >/dev/null

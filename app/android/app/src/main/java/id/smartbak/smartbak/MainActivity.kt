@@ -208,6 +208,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
         try {
             FirebaseMessaging.getInstance().subscribeToTopic("bak").addOnCompleteListener {
+                android.util.Log.i("SmartBath", "langganan notifikasi: " + it.isSuccessful + " " + (it.exception?.message ?: ""))
                 if (!isDestroyed) pesan(if (it.isSuccessful) "Notifikasi aktif" else "Notifikasi gagal, buka ulang dengan internet aktif")
             }
         } catch (e: Exception) { pesan("Notifikasi gagal: " + e.message) }
