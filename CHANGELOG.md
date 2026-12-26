@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 16.8
+
+- Tombol daya baru: matikan daya atau matikan buzzer saja, dengan konfirmasi dan PIN.
+- Menyalakan kembali: tahan sensor sentuh 5 detik.
+
 ## 16.7
 
 - Alarm dijeda otomatis jika air menetap atau turun.

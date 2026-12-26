@@ -17,6 +17,8 @@
 
 const int TRIG=6, ECHO=7, BUZ=4, BTN=5, LED=10;
 const int BOOTBTN=9;                  // tombol BOOT di papan: tahan 10 detik = hapus PIN dan Wi-Fi
+RTC_DATA_ATTR bool mati=false;        // "Matikan daya": hanya menunggu sentuhan 5 detik. Cabut-colok listrik juga menyalakan lagi
+bool bisu=false; uint32_t mintaMati=0;  // bisu: buzzer alarm dimatikan, pemantauan dan notifikasi tetap jalan
 RTC_DATA_ATTR bool sentuh=false;      // true: sensor sentuh TTP223 (aktif HIGH), false: tombol tekan ke GND
 inline bool ditekan(){ return digitalRead(BTN)==(sentuh?HIGH:LOW); }
 void tungguLepas(){ uint32_t t=millis(); while(ditekan() && millis()-t<5000) delay(10); }   // sensor basah tidak boleh membuat alat macet
@@ -199,7 +201,7 @@ void cekIsi(){
 // Task terpisah agar pengiriman WA tidak menahan alarm dan tombol
 // ---- Koneksi realtime ke server (WebSocket): status keluar, perintah dan konfirmasi masuk
 WebSocketsClient ws;
-volatile bool wsUp=false, wsForce=false;
+volatile bool wsUp=false; volatile bool wsForce=false;
 volatile int viewers=0;                  // jumlah penonton online (dari server)
 String cmdJauh, balasan; volatile bool adaJauh=false, adaBalasan=false;   // permintaan halaman online
 uint32_t evSent[6]={0}; uint8_t evTries[6]={0};
@@ -211,7 +213,7 @@ void onWs(WStype_t t, uint8_t* p, size_t n){
   else if(t==WStype_DISCONNECTED){ wsUp=false; viewers=0; }
   else if(t==WStype_TEXT){
     String s((const char*)p,n);
-    if(s.startsWith("set:") || s.startsWith("groups:") || s=="{\"c\":\"cfg\"}" || s=="{\"c\":\"diag\"}"){
+    if(s.startsWith("set:") || s.startsWith("groups:") || s.startsWith("daya:") || s=="{\"c\":\"cfg\"}" || s=="{\"c\":\"diag\"}"){
       if(!adaJauh && !adaBalasan){ cmdJauh=s.startsWith("{")?(s.indexOf("cfg")>0?"cfg":"diag"):s; adaJauh=true; }
       return;
     }
@@ -245,9 +247,9 @@ void wsTask(void*){
         if(adaBalasan){ ws.sendTXT(balasan); balasan=""; adaBalasan=false; }
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[560];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis);
+          char j[600];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -400,6 +402,21 @@ void toggleRing(){ manualRing=!manualRing; manualT0=millis(); wsForce=true; }
 void setClock(){ configTime(tz*3600,0,"pool.ntp.org"); }
 int toMin(const String& v){ return v.substring(0,2).toInt()*60+v.substring(3,5).toInt(); }
 
+void matiTotal(){
+  digitalWrite(BUZ,LOW); digitalWrite(LED,LOW);
+  tungguLepas();
+  if(!ditekan()) esp_deep_sleep_enable_gpio_wakeup(1ULL<<BTN,sentuh?ESP_GPIO_WAKEUP_GPIO_HIGH:ESP_GPIO_WAKEUP_GPIO_LOW);
+  else esp_sleep_enable_timer_wakeup(30*1000000ULL);   // sensor basah: cek lagi 30 detik, jangan sampai tidak bisa dibangunkan
+  esp_deep_sleep_start();
+}
+// aksi: "mati" (daya), "bisu" (buzzer saja), "bunyi" (buzzer hidup lagi)
+extern volatile bool wsForce;
+bool aksiDaya(const String& a){
+  if(a=="mati") mintaMati=millis()|1;
+  else if(a=="bisu" || a=="bunyi"){ bisu=a=="bisu"; pref.putBool("bs",bisu); }
+  else return false;
+  wsForce=true; return true;
+}
 void button(){
   static bool raw=false, st=false, held=false; static uint32_t tc=0, td=0, tb=0;
   bool r=ditekan();
@@ -530,21 +547,23 @@ void prosesJauh(){
   if(c=="cfg") balasan="{\"cfg\":"+cfgJson()+"}";
   else if(c=="diag") balasan="{\"diag\":"+diagJson()+"}";
   else{
-    bool set=c.startsWith("set:"); String b=c.substring(set?4:7), m; int kode=403;
+    bool set=c.startsWith("set:"), daya=c.startsWith("daya:"); String b=c.substring(c.indexOf(':')+1), m; int kode=403;
     // PIN salah 5 kali dari jauh: dikunci 10 menit agar tidak bisa ditebak
     static uint8_t salah=0; static uint32_t kunci=0;
     if(salah>=5 && millis()-kunci<600000UL) m="Terlalu banyak PIN salah. Coba lagi 10 menit lagi.";
     else{
       if(salah>=5) salah=0;
-      if(paramForm(b,"pin")!=pinCode){ m="PIN salah."; if(++salah>=5) kunci=millis(); }
+      if(daya && paramForm(b,"a")=="bunyi"){ aksiDaya("bunyi"); m="Buzzer dihidupkan."; kode=200; }
+      else if(paramForm(b,"pin")!=pinCode){ m="PIN salah."; if(++salah>=5) kunci=millis(); }
       else{
         salah=0;
         if(set) m=simpanCfg([&](const char* n){ return paramForm(b,n); },[&](const char* n){ bool a; paramForm(b,n,&a); return a; },true,kode,restart);
+        else if(daya){ String a=paramForm(b,"a"); if(aksiDaya(a)){ kode=200; m=a=="mati"?"Alat dimatikan.":"Buzzer dimatikan."; } else m="Perintah tidak dikenal."; }
         else if(full || !token.length()) m="Simpan token dulu, dan coba saat bak tidak penuh.";
         else{ fonnte("fetch-group"); m=fonnte("get-whatsapp-group"); kode=200; }
       }
     }
-    balasan=String(set?"{\"set\":":"{\"groups\":")+"{\"ok\":"+(kode==200?"1":"0")+",\"msg\":"+teksJson(m)+"}}";
+    balasan=String(set?"{\"set\":":daya?"{\"daya\":":"{\"groups\":")+"{\"ok\":"+(kode==200?"1":"0")+",\"msg\":"+teksJson(m)+"}}";
   }
   adaJauh=false; adaBalasan=true;
   if(restart){ for(int i=0;i<100 && adaBalasan;i++) delay(20); delay(300); ESP.restart(); }
@@ -555,9 +574,9 @@ void routes(){
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     char j[1024];
-    snprintf(j,sizeof j,"{\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
       "\"cfg\":%s}",
-      lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
+      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,cfgJson().c_str());
     server.send(200,"application/json",j);
   });
   server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
@@ -572,6 +591,12 @@ void routes(){
     server.send(200,"application/json",o+"]");
   });
   server.on("/api/test",HTTP_POST,[]{ catat(4); server.send(200,"text/plain","OK"); });
+  server.on("/api/daya",HTTP_POST,[]{
+    String a=server.arg("a");
+    if(a!="bunyi" && server.arg("pin")!=pinCode){ server.send(403,"text/plain","PIN salah."); return; }
+    if(!aksiDaya(a)){ server.send(400,"text/plain","Perintah tidak dikenal."); return; }
+    server.send(200,"text/plain",a=="mati"?"Alat dimatikan.":a=="bisu"?"Buzzer dimatikan.":"Buzzer dihidupkan.");
+  });
   server.on("/api/mute",HTTP_POST,[]{ press(); server.send(200,"text/plain","OK"); });
   server.on("/api/ring",HTTP_POST,[]{ toggleRing(); server.send(200,"text/plain","OK"); });
   server.on("/api/update",HTTP_POST,[]{ mulaiUpdate(); server.send(200,"text/plain","OK"); });
@@ -631,6 +656,14 @@ void setup(){
   // Kenali otomatis saat dinyalakan: TTP223 menahan pin di LOW saat diam, tombol tekan membiarkannya HIGH
   if(esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_UNDEFINED){ delay(600); sentuh=digitalRead(BTN)==LOW; }
   if(sentuh) pinMode(BTN,INPUT_PULLDOWN);
+  bool baruHidup=false;
+  if(mati){                            // sedang dimatikan: hanya sentuhan/tekanan 5 detik yang menyalakan
+    if(esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_GPIO){
+      uint32_t t=millis(); while(ditekan() && millis()-t<5000) delay(20);
+      if(millis()-t>=5000){ mati=false; baruHidup=true; }
+    }
+    if(mati) matiTotal();
+  }
   pref.begin("tub");
   emptyCm=pref.getFloat("e",63); fullCm=pref.getFloat("f",20); resetCm=pref.getFloat("r",25);
   riseCm=pref.getFloat("up",2); token=pref.getString("tk",""); groupId=pref.getString("gr","");
@@ -638,10 +671,15 @@ void setup(){
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
-  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47);
+  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); bisu=pref.getBool("bs",false); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
+  if(baruHidup){                       // tanda menyala lagi: buzzer dan LED sekali
+    digitalWrite(LED,HIGH); if(passive) ledcWriteTone(0,2000); else digitalWrite(BUZ,HIGH);
+    delay(300);
+    digitalWrite(LED,LOW); if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW);
+  }
   auto cause=esp_sleep_get_wakeup_cause();
   if(cause==ESP_SLEEP_WAKEUP_GPIO){
     manualEnd=0; woke=inWindow(); chirp=millis();
@@ -650,7 +688,7 @@ void setup(){
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
     if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH);
+      dist=d; full=true; if(!bisu){ if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH); }
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
@@ -680,6 +718,11 @@ void loop(){
   if(remoteRing){ remoteRing=false; toggleRing(); ackPress=true; }
   if(remoteUpdate){ remoteUpdate=false; mulaiUpdate(); ackPress=true; }
   button();
+  if(mintaMati && now-mintaMati>1500 && upState!=1 && upState!=2 && upState!=3 && !Update.isRunning()){
+    if(passive) ledcWriteTone(0,0); else digitalWrite(BUZ,LOW);
+    if(wsUp){ sleepSecs=315360000L; wsForce=true; for(int i=0;i<40 && wsForce;i++) delay(50); delay(400); }   // server tidak menganggap alat bermasalah
+    mati=true; manualEnd=0; matiTotal();
+  }
   if(now-tSense>=70){ tSense=now; readSensor(); cekIsi(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
   if(asleep() && !full && !manualRing && upState!=1 && upState!=2 && upState!=3 && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
@@ -716,6 +759,7 @@ void loop(){
   if(nearSec>0 && nearSent && !full && !nearMute && !sensorErr){ uint32_t x=now%(nearSec*1000UL); dua = x<100 || (x>=200 && x<300); }
   if(senyap){ uint32_t x=now%((nearSec>0?nearSec:10)*1000UL); dua = x<100 || (x>=200 && x<300); }
   beepNear = nearSec>0 && nearSent && !full && !nearMute && !sensorErr;
+  if(bisu) loud=fast=dua=false;             // buzzer alarm dimatikan; bip tanda sentuh tetap ada
   if(passive){                              // sirene naik 500-1700 Hz tiap detik; darurat: dua nada cepat
     if(fast) ledcWriteTone(0,(now%200)<100?2400:1600); else if(loud) ledcWriteTone(0,500+(now%1000)*1.2);
     else if(tes||dua) ledcWriteTone(0,2000); else ledcWriteTone(0,0);
