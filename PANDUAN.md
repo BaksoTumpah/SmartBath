@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.9, 26 Desember 2026)
+# Panduan SmartBath (versi 17.0, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -175,3 +175,4 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 - v12: server realtime memakai WebSocket (tanpa D1 dan tanpa menempel kode), server dipasang otomatis dari GitHub, jeda jarak jauh memberi bip tes, diagnosa sensor, pembacaan sensor dengan interupsi, tombol suara notifikasi di aplikasi.
 - v11 dan sebelumnya: lihat riwayat commit.
 - v16.9: pengaturan "Tinggi bak (skala penggaris)", bawaan 50 cm. Sensor boleh dipasang tinggi di tembok tanpa mengubah penggaris.
+- v17.0: aplikasi Kotlin native, halaman disimpan di dalam APK. Alamat yang sudah diisi tetap terpakai.

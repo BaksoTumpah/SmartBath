@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 17.0
+
+- Aplikasi Android ditulis ulang dengan Kotlin: ukuran jauh lebih kecil, tetap untuk HP 64-bit dan 32-bit.
+- Halaman tersimpan di dalam aplikasi: terbuka walau alat tidak tersambung.
+
 ## 16.9
 
 - Pengaturan baru "Tinggi bak": penggaris mengikuti tinggi bak, tidak lagi ikut tinggi sensor.
