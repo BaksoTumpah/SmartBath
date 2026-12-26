@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 16.4, 26 Desember 2026)
+# Panduan SmartBath (versi 16.5, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
@@ -12,12 +12,14 @@ Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa 
 Catat di kertas dan jangan dibagikan: **WORKER_KEY** (sandi alat) dan **WORKER_VIEW** (sandi memantau). Buat dua yang berbeda, minimal 12 karakter.
 
 ## 1. Belanja
-ESP32-C3 Super Mini, sensor HC-SR04, buzzer (lihat bagian 2), tombol tekan, LED (opsional), resistor 100, 330, 1k, 2k, 10k, kapasitor 100nF dan 100uF, kabel 4 inti, charger USB 5V, kotak plastik. Untuk buzzer 12V tambah modul MT3608 dan transistor S8050 atau 2N2222.
+ESP32-C3 Super Mini, sensor HC-SR04, buzzer (lihat bagian 2), sensor sentuh TTP223 (atau tombol tekan), LED (opsional), resistor 100, 330, 1k, 2k, 10k, kapasitor 100nF dan 100uF, kabel 4 inti, charger USB 5V, kotak plastik. Untuk buzzer 12V tambah modul MT3608 dan transistor S8050 atau 2N2222.
 
 ## 2. Merakit
 Ikuti gambar `hardware/skema.png` di repo. Hal wajib:
 - ECHO sensor lewat resistor 1k dan 2k seperti gambar. Sensor memakai 5V.
-- Resistor 10k dari GPIO5 ke 3V3.
+- Sensor sentuh TTP223: VCC ke **3V3** (jangan 5V), I/O ke GPIO5, GND ke GND. Pad solder A dan B dibiarkan terbuka. Resistor 10k lama di GPIO5 dilepas. Alat mengenali sensor saat dinyalakan, jadi cabut lalu pasang listrik setelah memasang.
+- Kalau tetap memakai tombol tekan: GPIO5 ke tombol ke GND, plus resistor 10k dari GPIO5 ke 3V3.
+- Dengan TTP223, hapus PIN dan Wi-Fi dilakukan dengan menahan tombol BOOT di papan 10 detik.
 - Semua GND disatukan.
 - Sensor menghadap lurus ke air, jauh dari aliran keran dan dinding.
 
@@ -149,6 +151,7 @@ Dashboard menampilkan suhu chip (biasanya 10-30 derajat di atas suhu ruang). War
 | OTA gagal | PIN, pakai file ota (bukan merged), bak tidak penuh. Di aplikasi: coba **Update firmware di browser** |
 
 ## Riwayat perubahan
+- v16.5: mendukung sensor sentuh TTP223 sebagai tombol jeda (dikenali otomatis).
 - v16.4: halaman Online sama dengan Lokal: garis hampir penuh tampil, pengaturan dan diagnosa bisa dari jauh (dengan PIN). Alamat server, kunci, IP tetap, dan upload file manual hanya lewat Lokal.
 - v16.3: format APK disesuaikan untuk HP lama (tanda tangan v1 + v2, library dikompres).
 - v16.2: APK jadi satu file universal sehingga bisa dipasang di HP 32-bit.

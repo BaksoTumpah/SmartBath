@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 16.5
+
+- Tombol jeda bisa diganti sensor sentuh TTP223. Dikenali otomatis saat alat dinyalakan.
+
 ## 16.4
 
 - Halaman Online sekarang sama dengan Lokal: batas hampir penuh tampil.

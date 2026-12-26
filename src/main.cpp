@@ -16,6 +16,10 @@
 #include "certs.h"
 
 const int TRIG=6, ECHO=7, BUZ=4, BTN=5, LED=10;
+const int BOOTBTN=9;                  // tombol BOOT di papan: tahan 10 detik = hapus PIN dan Wi-Fi
+RTC_DATA_ATTR bool sentuh=false;      // true: sensor sentuh TTP223 (aktif HIGH), false: tombol tekan ke GND
+inline bool ditekan(){ return digitalRead(BTN)==(sentuh?HIGH:LOW); }
+void tungguLepas(){ uint32_t t=millis(); while(ditekan() && millis()-t<5000) delay(10); }   // sensor basah tidak boleh membuat alat macet
 String pinCode="110610";           // bisa diganti di Pengaturan
 volatile bool remotePause=false, remoteRing=false;
 bool manualRing=false, beepNear=false;   // alarm yang dibunyikan dari dashboard; bip hampir penuh sedang aktif
@@ -363,18 +367,25 @@ void setClock(){ configTime(tz*3600,0,"pool.ntp.org"); }
 int toMin(const String& v){ return v.substring(0,2).toInt()*60+v.substring(3,5).toInt(); }
 
 void button(){
-  static bool raw=false, st=false, held=false; static uint32_t tc=0, td=0;
-  bool r=digitalRead(BTN)==LOW;
+  static bool raw=false, st=false, held=false; static uint32_t tc=0, td=0, tb=0;
+  bool r=ditekan();
   if(r!=raw){ raw=r; tc=millis(); }
-  if(millis()-tc>40 && r!=st){
+  if(millis()-tc>(sentuh?80UL:40UL) && r!=st){
     st=r;
-    if(st){ td=millis(); held=false; }
+    if(st){ td=millis(); held=false;
+      // sensor sentuh: jeda alarm langsung saat disentuh. Hanya sentuhan BARU, air yang sudah menempel tidak menjeda
+      if(sentuh && ((full && buzOn) || manualRing)){ press(); held=true; }
+    }
     else if(!held){
-      if(millis()-td>=holdSec*1000UL){ manualEnd=time(nullptr)+manMin*60; chirp=millis(); }  // tahan sesuai pengaturan
+      uint32_t lama=millis()-td;
+      if(sentuh && lama>20000){}                                    // terlalu lama: kemungkinan air menempel, abaikan
+      else if(lama>=holdSec*1000UL){ manualEnd=time(nullptr)+manMin*60; chirp=millis(); }  // tahan sesuai pengaturan
       else press();
     }
   }
-  if(st && !held && millis()-td>10000){ held=true; pref.remove("pin"); wm.resetSettings(); ESP.restart(); }
+  // hapus PIN dan Wi-Fi: tombol tekan ditahan 10 detik, atau tombol BOOT (sensor sentuh tidak bisa, agar air tidak menghapus)
+  if(digitalRead(BOOTBTN)==HIGH) tb=0; else if(!tb) tb=millis();
+  if((!sentuh && st && !held && millis()-td>10000) || (tb && millis()-tb>10000)){ held=true; pref.remove("pin"); wm.resetSettings(); ESP.restart(); }
 }
 
 float measure(){
@@ -396,9 +407,9 @@ void goSleep(bool announce=false){
     int left=((s2-(t.tm_hour*60+t.tm_min)+1440)%1440)*60-t.tm_sec;
     if(left>0){ total=left; sec=min<uint32_t>(sec,left); } } }
   if(announce && total>0 && wsUp){ sleepSecs=total; wsForce=true; for(int i=0;i<40 && wsForce;i++) delay(50); delay(300); }  // beri tahu server: tidur sengaja
-  while(digitalRead(BTN)==LOW) delay(10);
+  tungguLepas();
   esp_sleep_enable_timer_wakeup(sec*1000000ULL);
-  esp_deep_sleep_enable_gpio_wakeup(1ULL<<BTN,ESP_GPIO_WAKEUP_GPIO_LOW);
+  if(!ditekan()) esp_deep_sleep_enable_gpio_wakeup(1ULL<<BTN,sentuh?ESP_GPIO_WAKEUP_GPIO_HIGH:ESP_GPIO_WAKEUP_GPIO_LOW);
   esp_deep_sleep_start();
 }
 
@@ -578,7 +589,11 @@ void setup(){
   setCpuFrequencyMhz(80);              // hemat daya, lebih dingin
   pinMode(TRIG,OUTPUT); pinMode(ECHO,INPUT); pinMode(BUZ,OUTPUT); pinMode(LED,OUTPUT);
   attachInterrupt(digitalPinToInterrupt(ECHO),onEcho,CHANGE);
+  pinMode(BOOTBTN,INPUT_PULLUP);
   pinMode(BTN,INPUT_PULLUP);
+  // Kenali otomatis saat dinyalakan: TTP223 menahan pin di LOW saat diam, tombol tekan membiarkannya HIGH
+  if(esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_UNDEFINED){ delay(600); sentuh=digitalRead(BTN)==LOW; }
+  if(sentuh) pinMode(BTN,INPUT_PULLDOWN);
   pref.begin("tub");
   emptyCm=pref.getFloat("e",63); fullCm=pref.getFloat("f",20); resetCm=pref.getFloat("r",25);
   riseCm=pref.getFloat("up",2); token=pref.getString("tk",""); groupId=pref.getString("gr","");
@@ -593,7 +608,7 @@ void setup(){
   auto cause=esp_sleep_get_wakeup_cause();
   if(cause==ESP_SLEEP_WAKEUP_GPIO){
     manualEnd=0; woke=inWindow(); chirp=millis();
-    while(digitalRead(BTN)==LOW) delay(10);
+    tungguLepas();
   }
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
