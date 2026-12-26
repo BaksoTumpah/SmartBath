@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 17.2
+
+- Perbaikan: di mode online, tombol "Matikan bot WhatsApp saja" tidak muncul di menu daya.
+
 ## 17.1
 
 - Isi pesan bot WhatsApp bisa diganti di Pengaturan.
