@@ -115,6 +115,8 @@ progress{width:100%;height:8px;margin-top:12px;accent-color:var(--water)}
 <div id="dy1"><button type="button" id="dyoff">Matikan daya</button><button type="button" id="dymute" class="alt">Matikan buzzer saja</button><button type="button" class="alt dyx">Batal</button></div>
 <div id="dy2" hidden><p id="dyt"></p><label>PIN<input id="dypin" type="password" inputmode="numeric" autocomplete="off"></label><p id="dym" role="status"></p><button type="button" id="dyya">Ya, matikan</button><button type="button" class="alt dyx">Batal</button></div></dialog><script>
 const $=i=>document.getElementById(i);
+// WebView dan browser lama belum punya AbortSignal.timeout: tanpa ini data alat tidak pernah diminta
+if(!AbortSignal.timeout)AbortSignal.timeout=ms=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal};
 const ON=!!document.querySelector('meta[name=online]'),BASE=localStorage.w||'',VH=()=>({'X-View':localStorage.k||''});
 let DE=63,DF=20,DR=25;let BK=50;
 let wave=a=>{let p='M0 0';for(let x=0;x<560;x+=80)p+=`q20 ${-a} 40 0t40 0`;return p+'V320H0Z'};

@@ -4,6 +4,7 @@
 
 - Aplikasi Android ditulis ulang dengan Kotlin: ukuran jauh lebih kecil, tetap untuk HP 64-bit dan 32-bit.
 - Halaman tersimpan di dalam aplikasi: terbuka walau alat tidak tersambung.
+- Perbaikan: di WebView atau browser lama, mode lokal tidak pernah meminta data dari alat.
 
 ## 16.9
 
