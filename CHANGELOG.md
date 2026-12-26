@@ -1,5 +1,9 @@
 # Catatan versi
 
+## 16.9
+
+- Pengaturan baru "Tinggi bak": penggaris mengikuti tinggi bak, tidak lagi ikut tinggi sensor.
+
 ## 16.8
 
 - Tombol daya baru: matikan daya atau matikan buzzer saja, dengan konfirmasi dan PIN.

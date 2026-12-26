@@ -36,6 +36,7 @@ String sip="192.168.1.100";     // IP tetap yang diminta alat (kosong = otomatis
 WiFiManager wm;
 Preferences pref;
 float riseCm=2, refDist=0;
+float bakCm=50;                            // tinggi bak, hanya untuk skala penggaris di tampilan
 float emptyCm=63, fullCm=20, resetCm=25, dist=63;
 bool otaOk=false;
 bool full=false, buzOn=true, sensorErr=false, serverUp=false;
@@ -247,9 +248,9 @@ void wsTask(void*){
         if(adaBalasan){ ws.sendTXT(balasan); balasan=""; adaBalasan=false; }
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
-          char j[600];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0);
+          char j[640];
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -466,10 +467,10 @@ void goSleep(bool announce=false){
 
 String cfgJson(){
   String g=groupId; g.replace("\"","");
-  char j[760];
+  char j[800];
   snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f}",
-    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm);
+    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f,\"bak\":%.0f}",
+    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm,bakCm);
   return j;
 }
 String diagJson(){
@@ -506,6 +507,7 @@ template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool&
       pref.putInt("rg",ringSec); pref.putInt("sz",snzMin); pref.putInt("ns",nearSec); pref.putFloat("em",emgCm);
     }
     if(ada("tng")){ int v=arg("tng").toInt(); tenangSec=v<=0?0:constrain(v,5,60); pref.putInt("tg",tenangSec); }
+    if(ada("bak")){ float v=arg("bak").toFloat(); if(v>=10 && v<=200){ bakCm=v; pref.putFloat("bk",v); } }
     if(ada("ovr")){ float v=arg("ovr").toFloat(); if(v>emptyCm-fullCm && v<emptyCm){ ovrCm=v; pref.putFloat("ov",v); } }
     if(ada("tnd")){ tundaSec=constrain(arg("tnd").toInt(),0,60); pref.putInt("td",tundaSec); }
     float nr=arg("near").toFloat(); if(nr>0){ nearCm=nr; pref.putFloat("nr",nr); }
@@ -671,7 +673,7 @@ void setup(){
   tz=pref.getInt("tz",7); manMin=pref.getInt("mn",60);
   pinCode=pref.getString("pin","110610"); url=pref.getString("url",""); key=pref.getString("key",""); nearCm=pref.getFloat("nr",25); apkUrl=pref.getString("apk",apkUrl);
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
-  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); bisu=pref.getBool("bs",false); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47);
+  ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); bisu=pref.getBool("bs",false); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47); bakCm=pref.getFloat("bk",50);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
