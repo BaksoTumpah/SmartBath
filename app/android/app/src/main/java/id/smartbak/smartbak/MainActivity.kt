@@ -68,6 +68,8 @@ class MainActivity : Activity() {
         }
         setContentView(akar)
         web.setBackgroundColor(getColor(R.color.latar))
+        // debugger hanya di Android non-ritel (emulator uji); HP biasa bertipe "user"
+        if (Build.TYPE != "user") WebView.setWebContentsDebuggingEnabled(true)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.addJavascriptInterface(Jembatan(), "App")

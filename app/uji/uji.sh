@@ -15,11 +15,14 @@ diag(){
   echo "--- log aplikasi"; adb logcat -d | grep -E "chromium|AndroidRuntime|CONSOLE|smartbak|FirebaseApp|FirebaseMessaging" | tail -40 || true
 }
 ada(){ for i in $(seq 1 15); do ui; grep -qF "$1" hasil/ui.xml && return 0; sleep 2; done; echo "GAGAL: '$1' tidak tampil"; foto gagal; diag; return 1; }
-ketuk(){
-  ada "$1"
-  read -r x y < <(grep -m1 -F "$1" hasil/ui.xml | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
-  adb shell input tap "$x" "$y"; sleep 3
+js(){ python3 app/uji/js.py "$1"; }
+# tunggu sampai ekspresi JavaScript di halaman bernilai true
+benar(){
+  for i in $(seq 1 20); do [ "$(js "!!($1)" 2>/dev/null || true)" = true ] && return 0; sleep 2; done
+  echo "GAGAL: $1"; foto gagal; js "location.href+' | '+document.body.innerText.slice(0,600)" || true; diag; return 1
 }
+# hentikan animasi agar uiautomator bisa membaca dialog Android
+diam(){ js "window.requestAnimationFrame=()=>0;document.head.insertAdjacentHTML('beforeend','<style>*{animation:none!important;transition:none!important}</style>');1" >/dev/null; sleep 2; }
 hidup(){
   adb logcat -d > hasil/logcat.txt
   if grep -A20 "FATAL EXCEPTION" hasil/logcat.txt | grep -q "$P"; then echo "GAGAL: aplikasi crash"; grep -A30 "FATAL EXCEPTION" hasil/logcat.txt; exit 1; fi
@@ -54,16 +57,21 @@ trap 'kill $A $B 2>/dev/null || true' EXIT
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 echo "== lokal: halaman dari APK, data dari alat"
-ada "Tinggi air 30,0 cm"; ada "Lokal, tersambung"; foto 1-lokal; hidup
+benar "document.getElementById('pct').textContent=='Tinggi air 30,0 cm'"
+benar "document.getElementById('conn').textContent=='Lokal, tersambung'"
+foto 1-lokal; hidup
 grep -q "REQ /api/status" hasil/lokal.log
 if grep -qE "^REQ / $" hasil/lokal.log; then echo "GAGAL: halaman lokal diambil dari alat"; exit 1; fi
-echo "== pengaturan"
-ketuk '"Pengaturan"'; ada "Tinggi bak"; foto 2-pengaturan
-adb shell input keyevent 4; sleep 2; ada "Tinggi air 30,0 cm"; hidup
+echo "== pengaturan, lalu tombol kembali Android"
+benar "document.getElementById('appaddr') && !document.querySelector('.dl')"
+js "document.getElementById('gear').click()" >/dev/null
+benar "!document.getElementById('set').hidden && document.getElementById('f').elements.bak.value=='55'"; foto 2-pengaturan
+adb shell input keyevent 4; benar "!document.getElementById('home').hidden && location.hash.length<2"; hidup
 echo "== dialog alamat"
-adb shell input swipe 500 1600 500 300 300; sleep 2
-ketuk "Alamat alat dan suara notifikasi"; ada "Alamat server online"; ada "10.0.2.2:8080"; foto 3-alamat
-ketuk "Batal"
+diam
+js "document.getElementById('appaddr').click()" >/dev/null
+ada "Alamat server online"; ada "10.0.2.2:8080"; foto 3-alamat
+adb shell input keyevent 4; sleep 2; hidup
 echo "== alat mati: pindah ke online"
 kill $A; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
 for i in $(seq 1 30); do grep -q "websocket" hasil/online.log && break; sleep 2; done
@@ -72,5 +80,6 @@ if grep -qE "^REQ / $" hasil/online.log; then echo "GAGAL: halaman online diambi
 foto 4-online; hidup
 echo "== alat dan server mati: aplikasi tetap terbuka"
 kill $B; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity
-ada "Tidak tersambung"; sleep 20; ada "Tidak tersambung"; foto 5-putus; hidup
+benar "document.getElementById('state').textContent=='Tidak tersambung'"; sleep 20
+benar "document.getElementById('state').textContent=='Tidak tersambung'"; foto 5-putus; hidup
 echo "SEMUA UJI LULUS"
