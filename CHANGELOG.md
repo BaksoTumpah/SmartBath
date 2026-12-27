@@ -1,5 +1,11 @@
 # Catatan versi
 
+## 17.5
+
+- Pengaturan terakhir diingat dan selalu diambil ulang dari alat (Lokal dan Online).
+- Menyimpan hanya mengubah isian yang Anda ubah; perubahan dari perangkat lain tidak tertimpa.
+- Tombol Simpan terkunci selama alat belum menjawab.
+
 ## 17.4
 
 - Lapor sensor bermasalah ke aplikasi dan WhatsApp setelah dicek ulang selama 30 detik, sekali per gangguan.

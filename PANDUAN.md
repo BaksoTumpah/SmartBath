@@ -1,4 +1,4 @@
-# Panduan SmartBath (versi 17.4, 26 Desember 2026)
+# Panduan SmartBath (versi 17.5, 26 Desember 2026)
 
 Untuk pemula. Kerjakan berurutan dari atas, jangan loncat. Nama menu situs bisa sedikit berbeda bila tampilannya diperbarui.
 
