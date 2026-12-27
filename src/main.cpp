@@ -58,7 +58,9 @@ struct Ev { uint8_t t; uint32_t ms; };
 Ev evlog[20]; int evn=0;
 void catat(int bit){ pend|=(1<<bit); evAt[bit]=millis(); evlog[evn%20]={(uint8_t)bit,millis()}; evn++; }   // antrean kirim + riwayat
 float avg=0; bool lvlInit=false;        // avg: rata-rata lambat untuk logika jeda dan air habis
-int emptyN=0; bool hadWater=false, errSent=false;
+int emptyN=0; bool hadWater=false;
+bool takWajar=false, sudahLapor=false;  // lapor sensor bermasalah: sekali per gangguan
+volatile bool waSensor=false; volatile bool waSensorWajar=false;
 volatile bool ackPress=false;
 const int V=12;                         // jendela pemungutan suara, sekitar 0,85 detik
 float rb[V]; int rbi=0, rbn=0;
@@ -129,12 +131,10 @@ void readSensor(){
   if(d<2 || d>400 || d>emptyCm+8){
     sensWhy = ih ? 1 : (us==0 ? 2 : 3); badCount++;
     sensorErr=millis()-tOk>3000;
-    if(sensorErr && !errSent){ errSent=true; catat(3); }
     return;
   }
   okCount++; sensWhy=0;
   tOk=millis(); sensorErr=false;
-  if(errSent){ errSent=false; pend&=~8; }
   rb[rbi]=d; rbi=(rbi+1)%V; if(rbn<V) rbn++;
   // Tampilan: kelompok sampel terbanyak. Mendekat diterima cepat; tiba-tiba menjauh (>6 cm) harus bertahan 1,5 detik.
   bool cok; float est=cluster(cok);
@@ -184,6 +184,28 @@ void readSensor(){
   else if(!buzOn){
     if(avg>refDist) refDist=avg;          // ikuti titik air terendah
     else if(refDist-avg>=riseCm) buzOn=true;   // naik lagi: bunyi
+  }
+}
+
+// Lapor sensor bermasalah. Pembacaan diulang terus; baru dilaporkan jika tetap bermasalah dalam 3 putaran (30 detik).
+// Bermasalah: tidak ada pantulan, atau air terbaca lebih tinggi dari bak (mustahil: ada benda di bawah sensor).
+// Setelah lapor berhenti. Siap melapor lagi kalau pembacaan sudah normal 60 detik. Alarm air tidak diubah.
+const uint32_t PUTARAN_MS=10000; const int PUTARAN=3;
+void cekSensor(){
+  static uint32_t awal=0, baik=0;
+  uint32_t now=millis(); if(!now) now=1;
+  float batas=max(bakCm,emptyCm-fullCm)+5, tinggi=emptyCm-avg;
+  if(!lvlInit) takWajar=false;
+  else if(tinggi>batas) takWajar=true;
+  else if(tinggi<batas-1) takWajar=false;
+  if(sensorErr || takWajar){
+    baik=0; if(!awal) awal=now;
+    if(!sudahLapor && now-awal>=PUTARAN*PUTARAN_MS){
+      sudahLapor=true; catat(3); waSensorWajar=!sensorErr; waSensor=true;
+    }
+  } else {
+    if(!baik) baik=now;
+    if(now-baik>=(sudahLapor?60000UL:PUTARAN_MS)){ awal=0; if(sudahLapor){ sudahLapor=false; pend&=~8; } waSensor=false; }
   }
 }
 
@@ -254,8 +276,8 @@ void wsTask(void*){
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
           char j[660];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f,\"wm\":%d}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm,waMati);
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f,\"wm\":%d}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,takWajar,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm,waMati);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -286,16 +308,20 @@ String kodeUrl(const char* t){
 void waTask(void*){
   for(;;){
     static uint32_t lw=0;
-    if(waMati) waPending=false;          // bot dimatikan: jangan simpan pesan untuk dikirim belakangan
-    if(waPending && millis()-lw>2000 && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){ lw=millis();
+    if(waMati) waPending=waSensor=false; // bot dimatikan: jangan simpan pesan untuk dikirim belakangan
+    if((waPending || waSensor) && millis()-lw>2000 && WiFi.status()==WL_CONNECTED && token.length() && groupId.length()){ lw=millis();
+      bool air=waPending;                  // pesan air didahulukan
+      const char* pesan = air ? (waUlang?wa2:wa1)
+        : waSensorWajar ? "PERHATIAN! Sensor SmartBath membaca tinggi air tidak wajar (melebihi tinggi bak). Cek benda di bawah sensor dan awasi bak langsung.\nhttps://bathpintar.web.app"
+        : "PERHATIAN! Sensor SmartBath tidak terbaca. Alarm air mungkin tidak akurat, awasi bak langsung.\nhttps://bathpintar.web.app";
       WiFiClientSecure c; c.setInsecure();
       HTTPClient h;
       if(h.begin(c,"https://api.fonnte.com/send")){
         h.addHeader("Authorization",token);
         h.addHeader("Content-Type","application/x-www-form-urlencoded");
-        int code=h.POST("target="+kodeUrl(groupId.c_str())+"&message="+kodeUrl(waUlang?wa2:wa1));
+        int code=h.POST("target="+kodeUrl(groupId.c_str())+"&message="+kodeUrl(pesan));
         // Hanya sekali per kejadian, agar tidak spam
-        if(code>0) waPending=false;
+        if(code>0){ if(air) waPending=false; else waSensor=false; }
         h.end();
       }
     }
@@ -430,7 +456,7 @@ const char* pesanDaya(const String& a){
 bool aksiDaya(const String& a){
   if(a=="mati") mintaMati=millis()|1;
   else if(a=="bisu" || a=="bunyi"){ bisu=a=="bisu"; pref.putBool("bs",bisu); }
-  else if(a=="wamati" || a=="wahidup"){ waMati=a=="wamati"; pref.putBool("wm",waMati); if(waMati) waPending=false; }
+  else if(a=="wamati" || a=="wahidup"){ waMati=a=="wamati"; pref.putBool("wm",waMati); if(waMati) waPending=waSensor=false; }
   else return false;
   wsForce=true; return true;
 }
@@ -607,9 +633,9 @@ void routes(){
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     char j[1024];
-    snprintf(j,sizeof j,"{\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"zz\":%d,"
       "\"wm\":%d,\"cfg\":",
-      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,asleep()&&!full,waMati);
+      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,takWajar,asleep()&&!full,waMati);
     server.send(200,"application/json",String(j)+cfgJson()+"}");
   });
   server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
@@ -757,7 +783,7 @@ void loop(){
     if(wsUp){ sleepSecs=315360000L; wsForce=true; for(int i=0;i<40 && wsForce;i++) delay(50); delay(400); }   // server tidak menganggap alat bermasalah
     mati=true; manualEnd=0; matiTotal();
   }
-  if(now-tSense>=70){ tSense=now; readSensor(); cekIsi(); }
+  if(now-tSense>=70){ tSense=now; readSensor(); cekSensor(); cekIsi(); }
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
   if(asleep() && !full && !manualRing && upState!=1 && upState!=2 && upState!=3 && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
     delay(80);                         // selesaikan bip

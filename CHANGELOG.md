@@ -1,5 +1,10 @@
 # Catatan versi
 
+## 17.4
+
+- Lapor sensor bermasalah ke aplikasi dan WhatsApp setelah dicek ulang selama 30 detik, sekali per gangguan.
+- Mendeteksi pembacaan mustahil (air lebih tinggi dari bak), misalnya ada benda di bawah sensor.
+
 ## 17.3
 
 - Perbaikan penting: di aplikasi Android, sebagian isian Pengaturan menampilkan nilai bawaan, bukan nilai dari alat.
