@@ -13,6 +13,8 @@ Gambar skema: hardware/skema.svg dan hardware/skema.png
 | Basis transistor | GPIO4 lewat 1k, plus 10k ke GND |
 | Tombol | GPIO5 ke GND |
 | LED | GPIO10, 330 ohm, GND |
+| Paku A (bawah, opsional) | GPIO3 lewat 1k |
+| Paku B (batas penuh, opsional) | GPIO1 lewat 1k, plus 10k dari GPIO1 ke GND |
 
 ## Pasang
 1. Buka folder di VS Code + PlatformIO, lalu Upload (PIN bawaan 110610, ganti di Pengaturan).
@@ -26,6 +28,6 @@ Tombol: tekan = jeda saat berbunyi, bangunkan saat tidur, atau bip tes. Tahan 5 
 Dekatkan papan datar ke sensor sampai di bawah jarak penuh: buzzer bunyi, satu pesan WA terkirim.
 Matikan router: buzzer dan tombol harus tetap normal.
 
-Jika dashboard.html diubah, salin isinya ke include/page.h.
+Jika dashboard.html diubah, jalankan `python3 tools/gen.py`.
 
 Deep sleep: pasang resistor 10k dari GPIO5 ke 3V3. Jika upload USB gagal, tahan tombol BOOT saat mencolok.

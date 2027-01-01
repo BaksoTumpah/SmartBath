@@ -1,5 +1,11 @@
 # Catatan versi
 
+## 17.6
+
+- Sensor paku (resistansi) di GPIO3 dan GPIO1 sebagai pendamping dan cadangan ultrasonik. Alarm bunyi jika salah satu membaca penuh.
+- Jika hanya paku yang membaca penuh, alarm dijeda sesuai "Jeda otomatis".
+- Pengaturan baru: pakai sensor paku, ambang, dan cek data paku 30 detik. Bawaan mati.
+
 ## 17.5
 
 - Pengaturan terakhir diingat dan selalu diambil ulang dari alat (Lokal dan Online).

@@ -34,6 +34,10 @@ Ikuti gambar `hardware/skema.png` di repo. Hal wajib:
 Urutan kaki 2N2222 berbeda antar pabrik (PN2222A: E-B-C, P2N2222A: C-B-E, sisi rata menghadapmu). Cek datasheet atau mode hFE multimeter. Output step-up tidak boleh disambung ke pin ESP32.
 **Sirene "niu-niu":** perlu buzzer **pasif**. Pilih di Pengaturan > Alarm > Jenis buzzer.
 
+### Sensor paku (opsional)
+Gambar: `hardware/skema-paku.png`. Paku A ditempel jauh di bawah batas penuh, ke GPIO3 lewat 1k. Paku B menggantung tepat di batas penuh, ke GPIO1 lewat 1k, dengan 10k dari GPIO1 ke GND. Wiring HC-SR04 tidak berubah.
+Buka Pengaturan > **Cek data sensor paku**, catat nilai saat kering, basah habis disiram, dan terendam. Isi ambang di antara nilai basah dan terendam, centang **Pakai sensor paku**, lalu simpan.
+
 ## 3. Firebase (untuk notifikasi)
 1. console.firebase.google.com > **Create project**, nama `smart-bak`. Analytics boleh dimatikan.
 2. Tekan ikon Android. Package name ketik persis: `id.smartbak.smartbak`.

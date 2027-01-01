@@ -16,6 +16,16 @@
 #include "certs.h"
 
 const int TRIG=6, ECHO=7, BUZ=4, BTN=5, LED=10;
+// Sensor paku (resistansi): paku bersama di PAKU_KIRIM, paku penanda penuh di PAKU_BACA dengan 10k ke GND.
+// Daya hanya diberikan sesaat saat membaca agar paku tidak cepat berkarat.
+const int PAKU_KIRIM=3, PAKU_BACA=1;  // GPIO1 = ADC1, aman dipakai bersama Wi-Fi
+bool pakuOn=false;                    // diaktifkan di Pengaturan setelah paku terpasang
+int pakuAmbang=500;                   // nilai ADC minimal agar dianggap terendam
+bool usFull=false, pakuFull=false;    // penuh menurut ultrasonik / sensor paku; full = salah satunya
+int pakuNilai=0;                      // bacaan terakhir (untuk tampilan)
+uint32_t pakuSejak=0;                 // kapan sensor paku mulai menyatakan penuh
+bool pakuSudahJeda=false;             // jeda otomatis sensor paku cukup sekali per kejadian
+extern volatile bool wsForce;
 const int BOOTBTN=9;                  // tombol BOOT di papan: tahan 10 detik = hapus PIN dan Wi-Fi
 RTC_DATA_ATTR bool mati=false;        // "Matikan daya": hanya menunggu sentuhan 5 detik. Cabut-colok listrik juga menyalakan lagi
 bool bisu=false; uint32_t mintaMati=0;  // bisu: buzzer alarm dimatikan, pemantauan dan notifikasi tetap jalan
@@ -110,7 +120,7 @@ float cluster(bool &ok){
 // jadi alarm dijeda sendiri. Bunyi lagi jika air naik "rise" cm atau masuk overload.
 void jedaOtomatis(float tinggi){
   static float r[61]; static int n=0; static uint32_t t=0; static bool penuhLalu=false;
-  bool penuh = full && buzOn && !lebih, hampir = !full && nearSent && !nearMute && nearSec>0;
+  bool penuh = usFull && buzOn && !lebih, hampir = !full && nearSent && !nearMute && nearSec>0;
   if(tenangSec<=0 || sensorErr || !(penuh||hampir) || penuh!=penuhLalu){ n=0; penuhLalu=penuh; t=millis(); return; }
   if(millis()-t<1000) return;
   t=millis();
@@ -122,6 +132,42 @@ void jedaOtomatis(float tinggi){
   if(akhir-awal>=0.3f) return;          // masih naik
   if(penuh){ buzOn=false; refDist=avg; otomatis=true; } else nearMute=true;
   n=0;
+}
+int bacaPaku(){
+  digitalWrite(PAKU_KIRIM,LOW); delayMicroseconds(200);
+  int diam=analogRead(PAKU_BACA);                 // gangguan saat tidak diberi daya
+  digitalWrite(PAKU_KIRIM,HIGH); delayMicroseconds(200);
+  long t=0; for(int i=0;i<4;i++) t+=analogRead(PAKU_BACA);
+  digitalWrite(PAKU_KIRIM,LOW);
+  return max(0,(int)(t/4)-diam);
+}
+// full = ultrasonik ATAU sensor paku. Awal dan akhir kondisi penuh diurus di sini.
+void gabungPenuh(){
+  bool f=usFull||pakuFull;
+  if(f && !full){ full=true; kirimPenuh=false; buzOn=true; pend&=~1; wsForce=true; }
+  else if(!f && full){ full=false; waPending=false; pend&=~2; buzOn=true; emergency=false; lebih=false; otomatis=false; wsForce=true; }
+}
+// Dibaca tiap 200 ms. Penuh setelah terendam 1 detik terus-menerus, lepas setelah kering 5 detik
+// (agar riak di ujung paku tidak membuat alarm dan WhatsApp berulang).
+void cekPaku(){
+  static uint32_t t=0; static int basah=0, kering=0;
+  if(!pakuOn){ basah=kering=0; if(pakuFull){ pakuFull=false; gabungPenuh(); } return; }
+  uint32_t now=millis();
+  if(now-t<200) return;
+  t=now;
+  pakuNilai=bacaPaku();
+  if(pakuNilai>=pakuAmbang){ kering=0; if(basah<5) basah++; }
+  else{ basah=0; if(kering<25) kering++; }
+  if(!pakuFull && basah>=5){
+    pakuFull=true; pakuSejak=now; pakuSudahJeda=false;
+    if(sensorErr) buzOn=true;               // data ultrasonik basi: tetap bunyikan
+    gabungPenuh();
+  } else if(pakuFull && kering>=25){ pakuFull=false; gabungPenuh(); }
+  if(!pakuFull) return;
+  if(!kirimPenuh && now-pakuSejak>=tundaSec*1000UL){ kirimPenuh=true; waUlang=false; waPending=true; catat(1); }
+  // Hanya sensor paku yang membaca penuh: tidak ada data tinggi air, jadi alarm dijeda
+  // sesuai "Jeda otomatis" (0 = tidak dijeda). Sekali saja per kejadian.
+  if((!usFull || sensorErr) && buzOn && !pakuSudahJeda && tenangSec>0 && now-pakuSejak>=tenangSec*1000UL){ buzOn=false; refDist=avg; otomatis=true; pakuSudahJeda=true; wsForce=true; }
 }
 void readSensor(){
   bool ih; long us=pingUs(ih);
@@ -155,8 +201,8 @@ void readSensor(){
     if(rb[i]<=nearCm) nb++;
     if(rb[i]>=nearCm+3) na++;
   }
-  if(!full){ if(below>=7){ full=true; kirimPenuh=false; pend&=~1; } }
-  else if(above>=10){ full=false; waPending=false; pend&=~2; }
+  if(!usFull){ if(below>=7){ usFull=true; if(full && !buzOn && otomatis) buzOn=true; gabungPenuh(); } }   // ultrasonik menyusul setelah jeda otomatis paku: bunyi lagi
+  else if(above>=10){ usFull=false; gabungPenuh(); }
   if(!nearSent){ if(nb>=7){ nearSent=true; kirimHampir=false; } }
   else if(na>=10){ nearSent=false; pend&=~1; }
   // Konfirmasi: benda yang lewat sebentar membunyikan buzzer, tetapi tidak mengirim notifikasi HP atau WhatsApp.
@@ -181,7 +227,7 @@ void readSensor(){
   jedaOtomatis(tinggi);
   if(!nearSent) nearMute=false;
   if(!full) buzOn=true;                  // air sudah turun: siaga lagi
-  else if(!buzOn){
+  else if(!buzOn && usFull){    // tanpa data ultrasonik penuh, jarak tidak dipakai untuk bunyi lagi
     if(avg>refDist) refDist=avg;          // ikuti titik air terendah
     else if(refDist-avg>=riseCm) buzOn=true;   // naik lagi: bunyi
   }
@@ -276,8 +322,8 @@ void wsTask(void*){
         uint32_t gap = viewers>0 ? 500 : (full ? 3000 : 10000);    // dipantau: tiap 0,5 detik
         if(wsForce || now-lastSend>=gap || (viewers>0 && fabs(dist-lastD)>=0.2 && now-lastSend>=200)){
           char j[660];
-          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f,\"wm\":%d}}",
-            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,takWajar,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm,waMati);
+          snprintf(j,sizeof j,"{\"s\":{\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"e\":%.0f,\"f\":%.0f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"t\":%.1f,\"ip\":\"%s\",\"sl\":%ld,\"n\":%.0f,\"lb\":%d,\"ao\":%d,\"bs\":%d,\"off\":%d,\"bk\":%.0f,\"wm\":%d,\"pf\":%d}}",
+            senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,emptyCm,fullCm,full,buzOn,sensorErr,sensWhy,takWajar,chipT(),WiFi.localIP().toString().c_str(),sleepSecs,nearCm,lebih,otomatis,bisu,mintaMati>0,bakCm,waMati,pakuFull);
           if(ws.sendTXT(j)){ lastSend=now; lastD=dist; wsForce=false; }
         }
         if(ackPress && ws.sendTXT("{\"r\":1}")) ackPress=false;      // beri tahu penonton: perintah diterima
@@ -522,14 +568,15 @@ String cfgJson(){
   String g=groupId; g.replace("\"","");
   char j[800];
   snprintf(j,sizeof j,"{\"empty\":%.0f,\"full\":%.0f,\"reset\":%.0f,\"rise\":%.0f,\"group\":\"%.60s\","
-    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f,\"bak\":%.0f}",
-    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm,bakCm);
+    "\"sch\":%d,\"s1\":\"%02d:%02d\",\"s2\":\"%02d:%02d\",\"tz\":%d,\"man\":%d,\"chk\":%d,\"dlt\":%.0f,\"hold\":%d,\"near\":%.0f,\"url\":\"%.100s\",\"apk\":\"%.110s\",\"bz\":%d,\"sip\":\"%.15s\",\"ring\":%d,\"snz\":%d,\"nsec\":%d,\"emg\":%.1f,\"tnd\":%d,\"tng\":%d,\"ovr\":%.1f,\"bak\":%.0f,\"pk\":%d,\"amb\":%d}",
+    emptyCm,fullCm,resetCm,riseCm,g.c_str(),schOn,s1/60,s1%60,s2/60,s2%60,tz,manMin,chkMin,deltaCm,holdSec,nearCm,url.c_str(),apkUrl.c_str(),passive,sip.c_str(),ringSec,snzMin,nearSec,emgCm,tundaSec,tenangSec,ovrCm,bakCm,pakuOn,pakuAmbang);
   String o=j; o.remove(o.length()-1);
   return o+",\"wa1\":"+teksWa(wa1)+",\"wa2\":"+teksWa(wa2)+"}";
 }
 String diagJson(){
-  bool ih; long us=pingUs(ih); char j[160];
-  snprintf(j,sizeof j,"{\"idle\":%d,\"us\":%ld,\"cm\":%.1f,\"ok\":%lu,\"bad\":%lu,\"why\":%d}",ih,us,us*0.01715f,(unsigned long)okCount,(unsigned long)badCount,sensWhy);
+  bool ih; long us=pingUs(ih); char j[220];
+  int pv=bacaPaku();
+  snprintf(j,sizeof j,"{\"pv\":%d,\"pon\":%d,\"pf\":%d,\"amb\":%d,\"idle\":%d,\"us\":%ld,\"cm\":%.1f,\"ok\":%lu,\"bad\":%lu,\"why\":%d}",pv,pakuOn,pakuFull,pakuAmbang,ih,us,us*0.01715f,(unsigned long)okCount,(unsigned long)badCount,sensWhy);
   return j;
 }
 template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool& restart){
@@ -563,6 +610,10 @@ template<class A,class B> String simpanCfg(A arg,B ada,bool jauh,int& kode,bool&
     if(ada("tng")){ int v=arg("tng").toInt(); tenangSec=v<=0?0:constrain(v,5,60); pref.putInt("tg",tenangSec); }
     if(ada("wa1")){ setelWa(wa1,arg("wa1"),WA1_BAWAAN); pref.putString("w1",wa1); }
     if(ada("wa2")){ setelWa(wa2,arg("wa2"),WA2_BAWAAN); pref.putString("w2",wa2); }
+    if(ada("amb")){        // halaman lama tidak mengirim isian ini
+      pakuOn=ada("pk"); pakuAmbang=constrain(arg("amb").toInt(),50,4000);
+      pref.putBool("pk",pakuOn); pref.putInt("amb",pakuAmbang);
+    }
     if(ada("bak")){ float v=arg("bak").toFloat(); if(v>=10 && v<=200){ bakCm=v; pref.putFloat("bk",v); } }
     if(ada("ovr")){ float v=arg("ovr").toFloat(); if(v>emptyCm-fullCm && v<emptyCm){ ovrCm=v; pref.putFloat("ov",v); } }
     if(ada("tnd")){ tundaSec=constrain(arg("tnd").toInt(),0,60); pref.putInt("td",tundaSec); }
@@ -633,9 +684,9 @@ void routes(){
   server.on("/api/status",[]{
     float h=max(0.0f,emptyCm-dist), p=h/(emptyCm-fullCm)*100;   // bisa lebih dari 100 = overload
     char j[1024];
-    snprintf(j,sizeof j,"{\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"zz\":%d,"
+    snprintf(j,sizeof j,"{\"pf\":%d,\"bs\":%d,\"off\":%d,\"lb\":%d,\"ao\":%d,\"ml\":%d,\"fw\":\"%s\",\"us\":%d,\"up\":%d,\"mr\":%d,\"sr\":%d,\"bp\":%d,\"rs\":%d,\"em\":%d,\"sz\":%d,\"isi\":%d,\"d\":%.1f,\"t\":%.1f,\"h\":%.1f,\"p\":%.1f,\"full\":%d,\"on\":%d,\"err\":%d,\"sw\":%d,\"tw\":%d,\"zz\":%d,"
       "\"wm\":%d,\"cfg\":",
-      bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,takWajar,asleep()&&!full,waMati);
+      pakuFull,bisu,mintaMati>0,lebih,otomatis,senyap,FW_VERSION,upState,upPct,manualRing,snzLeft,beepNear,(int)WiFi.RSSI(),emergency,snoozed,filling,dist,chipT(),h,p,full,buzOn,sensorErr,sensWhy,takWajar,asleep()&&!full,waMati);
     server.send(200,"application/json",String(j)+cfgJson()+"}");
   });
   server.on("/api/diag",[]{ server.send(200,"application/json",diagJson()); });
@@ -710,6 +761,7 @@ void setup(){
   setCpuFrequencyMhz(80);              // hemat daya, lebih dingin
   pinMode(TRIG,OUTPUT); pinMode(ECHO,INPUT); pinMode(BUZ,OUTPUT); pinMode(LED,OUTPUT);
   attachInterrupt(digitalPinToInterrupt(ECHO),onEcho,CHANGE);
+  pinMode(PAKU_KIRIM,OUTPUT); digitalWrite(PAKU_KIRIM,LOW); pinMode(PAKU_BACA,INPUT);
   pinMode(BOOTBTN,INPUT_PULLUP);
   pinMode(BTN,INPUT_PULLUP);
   // Kenali otomatis saat dinyalakan: TTP223 menahan pin di LOW saat diam, tombol tekan membiarkannya HIGH
@@ -732,6 +784,7 @@ void setup(){
   sip=pref.getString("sip","192.168.1.100"); holdSec=pref.getInt("hd",5); chkMin=pref.getInt("ck",3); deltaCm=pref.getFloat("dl",2);
   ringSec=pref.getInt("rg",60); snzMin=pref.getInt("sz",2); nearSec=pref.getInt("ns",10); emgCm=pref.getFloat("em",1); tundaSec=pref.getInt("td",5); bisu=pref.getBool("bs",false); tenangSec=pref.getInt("tg",20); ovrCm=pref.getFloat("ov",47); bakCm=pref.getFloat("bk",50);
   setelWa(wa1,pref.getString("w1",""),WA1_BAWAAN); setelWa(wa2,pref.getString("w2",""),WA2_BAWAAN); waMati=pref.getBool("wm",false);
+  pakuOn=pref.getBool("pk",false); pakuAmbang=pref.getInt("amb",500);
   char z[12]; snprintf(z,sizeof z,"UTC-%d",tz); setenv("TZ",z,1); tzset();
   passive=pref.getBool("bz",false);
   if(passive){ ledcSetup(0,2000,8); ledcAttachPin(BUZ,0); }
@@ -747,8 +800,12 @@ void setup(){
   }
   else if(cause==ESP_SLEEP_WAKEUP_TIMER && asleep()){
     float d=measure();
-    if(d>0 && d<=fullCm){              // penuh saat tidur: bangun dan bunyikan
-      dist=d; full=true; if(!bisu){ if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH); }
+    bool kenaPaku=false;
+    if(pakuOn){ int n=0; for(int i=0;i<5;i++){ if(bacaPaku()>=pakuAmbang) n++; delay(100); } kenaPaku=n>=5; }
+    bool kenaUs=d>0 && d<=fullCm;
+    if(kenaUs || kenaPaku){            // penuh saat tidur: bangun dan bunyikan
+      if(d>0) dist=d;
+      usFull=kenaUs; pakuFull=kenaPaku; pakuSejak=millis(); full=true; if(!bisu){ if(passive) ledcWriteTone(0,1200); else digitalWrite(BUZ,HIGH); }
     } else {
       if(d>0 && fabs(d-lastD)>=deltaCm){ moving=true; calm=0; lastD=d; }
       else if(moving && ++calm>=3) moving=false;
@@ -784,6 +841,7 @@ void loop(){
     mati=true; manualEnd=0; matiTotal();
   }
   if(now-tSense>=70){ tSense=now; readSensor(); cekSensor(); cekIsi(); }
+  cekPaku();
   // Tidur manual langsung; jadwal menunggu 2 menit agar pengaturan sempat dibuka
   if(asleep() && !full && !manualRing && upState!=1 && upState!=2 && upState!=3 && !Update.isRunning() && (manualEnd || (now>120000 && rbn>=5))){
     delay(80);                         // selesaikan bip
